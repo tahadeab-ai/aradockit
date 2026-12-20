@@ -30,7 +30,9 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RotateRight
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -60,7 +62,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.tahadeab.aradockit.ExtractionResult
 import com.tahadeab.aradockit.app.R
+import com.tahadeab.aradockit.app.data.HistoryRepository
 import com.tahadeab.aradockit.app.data.InferenceMode
+import com.tahadeab.aradockit.app.data.OnDeviceLlamaRunner
 import com.tahadeab.aradockit.app.ui.theme.AmberContainerDark
 import com.tahadeab.aradockit.app.ui.theme.AmberContainerLight
 import com.tahadeab.aradockit.app.ui.theme.AmberWarning
@@ -77,12 +81,15 @@ fun ExtractScreen(
     onModeChange: (InferenceMode) -> Unit,
     lanUrl: String,
     onLanUrlChange: (String) -> Unit,
+    engineAvailable: Boolean,
+    availableRamGb: Double,
     previewBitmap: Bitmap?,
     isLoading: Boolean,
     result: ExtractionResult?,
     errorMessage: String?,
     onCaptureCamera: () -> Unit,
     onPickGallery: () -> Unit,
+    onRotateImage: () -> Unit,
     onRunDemo: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -123,16 +130,42 @@ fun ExtractScreen(
         }
 
         if (mode == InferenceMode.OFFLINE) {
-            Card(
-                shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-            ) {
-                Text(
-                    text = stringResource(R.string.offline_engine_notice),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.padding(12.dp),
-                )
+            if (engineAvailable) {
+                val lowRam = availableRamGb > 0.0 && availableRamGb < OnDeviceLlamaRunner.MIN_RECOMMENDED_RAM_GB
+                Card(
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (lowRam) AmberContainerLight else EmeraldContainerLight,
+                    ),
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "${stringResource(R.string.engine_ready_chip)} · ${stringResource(R.string.engine_ram_status, availableRamGb)}",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (lowRam) AmberWarning else EmeraldSuccess,
+                        )
+                        if (lowRam) {
+                            Text(
+                                text = stringResource(R.string.engine_low_ram_warning),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = AmberWarning,
+                            )
+                        }
+                    }
+                }
+            } else {
+                Card(
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                ) {
+                    Text(
+                        text = stringResource(R.string.offline_engine_notice),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(12.dp),
+                    )
+                }
             }
         }
 
@@ -149,16 +182,27 @@ fun ExtractScreen(
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
         ) {
             if (previewBitmap != null) {
-                Image(
-                    bitmap = previewBitmap.asImageBitmap(),
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(190.dp)
-                        .padding(8.dp)
-                        .clip(RoundedCornerShape(12.dp)),
-                )
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Image(
+                        bitmap = previewBitmap.asImageBitmap(),
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(190.dp)
+                            .padding(8.dp)
+                            .clip(RoundedCornerShape(12.dp)),
+                    )
+                    OutlinedButton(
+                        onClick = onRotateImage,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.padding(bottom = 10.dp),
+                    ) {
+                        Icon(Icons.Rounded.RotateRight, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(stringResource(R.string.btn_rotate))
+                    }
+                }
             } else {
                 Column(
                     modifier = Modifier
@@ -429,6 +473,29 @@ private fun ResultCard(result: ExtractionResult, context: Context) {
                     Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(stringResource(R.string.btn_share_json))
+                }
+                OutlinedButton(
+                    onClick = {
+                        try {
+                            val csv = HistoryRepository.toCsv(result)
+                            val share = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/csv"
+                                putExtra(Intent.EXTRA_TEXT, csv)
+                            }
+                            context.startActivity(Intent.createChooser(share, null))
+                        } catch (e: Exception) {
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.generic_error, e.message ?: "csv"),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                ) {
+                    Icon(Icons.Rounded.TableChart, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(stringResource(R.string.btn_share_csv))
                 }
             }
         }

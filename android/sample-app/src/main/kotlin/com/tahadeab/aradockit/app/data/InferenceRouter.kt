@@ -109,7 +109,7 @@ class LlamaServerHttpBackend(
  */
 class InferenceRouter(
     private val downloadManager: ModelDownloadManager,
-    private val nativeBridge: NativeLlamaBridge? = null,
+    private val onDeviceRunner: OnDeviceLlamaRunner? = null,
 ) {
     fun run(
         mode: InferenceMode,
@@ -121,34 +121,22 @@ class InferenceRouter(
                 InferenceMode.DEMO -> MockInferenceBackend()
                 InferenceMode.LOCAL_LAN -> LlamaServerHttpBackend(lanServerUrl)
                 InferenceMode.OFFLINE -> {
-                    val hasModel = downloadManager.isInstalled("aradegdoc-vlm-2b-Q4_K_M.gguf") &&
-                        downloadManager.isInstalled("mmproj-aradegdoc-vlm-2b-f16.gguf")
+                    val hasModel = downloadManager.isInstalled(OnDeviceLlamaRunner.MODEL_Q4_FILENAME) &&
+                        downloadManager.isInstalled(OnDeviceLlamaRunner.MMPROJ_FILENAME)
                     if (!hasModel) {
                         return Result.failure(
                             IllegalStateException("Download Q4_K_M and mmproj-f16 first in Models tab."),
                         )
                     }
-                    val bridge = nativeBridge
-                    if (bridge == null || !bridge.isLoaded()) {
+                    val runner = onDeviceRunner
+                    if (runner == null || !runner.isEngineAvailable()) {
                         return Result.failure(
                             IllegalStateException(
-                                "Native llama.cpp library not loaded in this thin APK. Use Local LAN or Demo mode.",
+                                "On-device llama.cpp binary (libllama_mtmd.so) not found on this ABI. Use Local LAN or Demo mode.",
                             ),
                         )
                     }
-                    object : InferenceBackend {
-                        override val name: String = "on-device-jni"
-                        override fun infer(imageBytes: ByteArray, prompt: String): BackendResponse {
-                            val t0 = System.nanoTime()
-                            val raw = bridge.infer(
-                                imageBytes = imageBytes,
-                                prompt = prompt,
-                                modelPath = "aradegdoc-vlm-2b-Q4_K_M.gguf",
-                                mmprojPath = "mmproj-aradegdoc-vlm-2b-f16.gguf",
-                            )
-                            return BackendResponse(raw, name, (System.nanoTime() - t0) / 1_000_000.0)
-                        }
-                    }
+                    runner
                 }
             }
             Result.success(AraDocExtractor(backend = backend).extract(imageBytes))

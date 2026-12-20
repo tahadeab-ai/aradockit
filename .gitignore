@@ -11,5 +11,6 @@ venv/
 *.gguf
 *.bin
 *.apk
+android/sample-app/src/main/jniLibs/
 .env
 .env.*

@@ -56,8 +56,11 @@ fun ModelsScreen(
     checkingUpdate: Boolean,
     updateStatusMessage: String?,
     availableUpdate: AppReleaseInfo?,
+    apkDownloadProgress: Int?,
+    downloadedApkPath: String?,
     onCheckUpdates: () -> Unit,
     onInstallUpdate: (AppReleaseInfo) -> Unit,
+    onInstallDownloadedApk: () -> Unit,
     onDismissUpdate: () -> Unit,
 ) {
     val requiredArtifacts = artifactStates.values.filter { it.artifact.role != "lora" }
@@ -164,12 +167,33 @@ fun ModelsScreen(
                 if (updateStatusMessage != null) {
                     Text(updateStatusMessage, style = MaterialTheme.typography.bodySmall)
                 }
-                Button(
-                    onClick = onCheckUpdates,
-                    enabled = !checkingUpdate,
-                    shape = RoundedCornerShape(12.dp),
-                ) {
-                    Text(stringResource(R.string.btn_check_updates))
+                if (apkDownloadProgress != null) {
+                    Text(
+                        text = "${apkDownloadProgress}%",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    LinearProgressIndicator(
+                        progress = { apkDownloadProgress / 100f },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = onCheckUpdates,
+                        enabled = !checkingUpdate && apkDownloadProgress == null,
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Text(stringResource(R.string.btn_check_updates))
+                    }
+                    if (downloadedApkPath != null) {
+                        OutlinedButton(
+                            onClick = onInstallDownloadedApk,
+                            shape = RoundedCornerShape(12.dp),
+                        ) {
+                            Text(stringResource(R.string.btn_install_downloaded))
+                        }
+                    }
                 }
             }
         }

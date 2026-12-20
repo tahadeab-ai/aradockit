@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "aradockit"
-version = "0.4.1"
+version = "0.5.0"
 description = "Offline-first Arabic & bilingual document extraction SDK with calibrated confidence and abstention — powered by AraDegDoc-VLM GGUF."
 readme = "README.md"
 license = { text = "Apache-2.0" }

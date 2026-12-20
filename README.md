@@ -1,8 +1,8 @@
-# AraDocKit (`v0.4.1` Beta)
+# AraDocKit (`v0.5.0` Beta)
 
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache%202.0-315D91?style=flat-square)](LICENSE)
 [![PyPI](https://img.shields.io/pypi/v/aradockit?style=flat-square&logo=pypi&logoColor=white)](https://pypi.org/project/aradockit/)
-[![Status: Beta](https://img.shields.io/badge/Status-v0.4.1%20Beta-blue?style=flat-square)](https://github.com/tahadeab-ai/aradockit/releases/tag/v0.4.1)
+[![Status: Beta](https://img.shields.io/badge/Status-v0.5.0%20Beta-blue?style=flat-square)](https://github.com/tahadeab-ai/aradockit/releases/tag/v0.5.0)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)](pyproject.toml)
 [![CI](https://github.com/tahadeab-ai/aradockit/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tahadeab-ai/aradockit/actions/workflows/ci.yml)
 

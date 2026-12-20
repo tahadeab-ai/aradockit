@@ -6,7 +6,7 @@ from aradockit.preprocess import preprocess_image
 from aradockit.prompts import SYSTEM_PROMPT, build_extraction_prompt
 from aradockit.schema import CurrencyCode, DocRecord, ExtractionResult, LineItem
 
-__version__ = "0.4.1"
+__version__ = "0.5.0"
 
 __all__ = [
     "AraDocExtractor",

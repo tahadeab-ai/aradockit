@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.DocumentScanner
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -58,10 +59,14 @@ import androidx.exifinterface.media.ExifInterface
 import com.tahadeab.aradockit.ExtractionResult
 import com.tahadeab.aradockit.app.data.AppReleaseInfo
 import com.tahadeab.aradockit.app.data.AppUpdateChecker
+import com.tahadeab.aradockit.app.data.HistoryEntry
+import com.tahadeab.aradockit.app.data.HistoryRepository
 import com.tahadeab.aradockit.app.data.InferenceMode
 import com.tahadeab.aradockit.app.data.InferenceRouter
 import com.tahadeab.aradockit.app.data.ModelDownloadManager
+import com.tahadeab.aradockit.app.data.OnDeviceLlamaRunner
 import com.tahadeab.aradockit.app.ui.ExtractScreen
+import com.tahadeab.aradockit.app.ui.HistoryScreen
 import com.tahadeab.aradockit.app.ui.ModelsScreen
 import com.tahadeab.aradockit.app.ui.theme.AraDocKitTheme
 import kotlinx.coroutines.Dispatchers
@@ -79,7 +84,13 @@ class MainActivity : AppCompatActivity() {
 
         val modelsDir = File(filesDir, "models")
         val downloadManager = ModelDownloadManager(modelsDir)
-        val inferenceRouter = InferenceRouter(downloadManager)
+        val onDeviceRunner = OnDeviceLlamaRunner(
+            nativeLibDir = File(applicationInfo.nativeLibraryDir),
+            modelsDir = modelsDir,
+            cacheDir = cacheDir,
+        )
+        val inferenceRouter = InferenceRouter(downloadManager, onDeviceRunner)
+        val historyRepo = HistoryRepository(File(filesDir, "history"))
         val updateChecker = AppUpdateChecker()
 
         setContent {
@@ -93,11 +104,15 @@ class MainActivity : AppCompatActivity() {
                 var result by remember { mutableStateOf<ExtractionResult?>(null) }
                 var errorMessage by remember { mutableStateOf<String?>(null) }
                 var pendingCameraFile by remember { mutableStateOf<File?>(null) }
+                var historyEntries by remember { mutableStateOf<List<HistoryEntry>>(historyRepo.listAll()) }
+                val availableRamGb = remember { OnDeviceLlamaRunner.getAvailableRamGb(this@MainActivity) }
 
                 val artifactStates by downloadManager.states.collectAsState()
                 var checkingUpdate by remember { mutableStateOf(false) }
                 var updateStatus by remember { mutableStateOf<String?>(null) }
                 var availableUpdate by remember { mutableStateOf<AppReleaseInfo?>(null) }
+                var apkDownloadProgress by remember { mutableStateOf<Int?>(null) }
+                var downloadedApkPath by remember { mutableStateOf<String?>(null) }
 
                 // Non-blocking startup update check (fails silently when offline).
                 LaunchedEffect(Unit) {
@@ -112,8 +127,50 @@ class MainActivity : AppCompatActivity() {
                             inferenceRouter.run(mode = mode, imageBytes = imageBytes, lanServerUrl = lanUrl)
                         }
                         isLoading = false
-                        res.onSuccess { result = it }
+                        res.onSuccess { extraction ->
+                            result = extraction
+                            withContext(Dispatchers.IO) {
+                                historyRepo.save(extraction, imageBytes = if (imageBytes.size > 16) imageBytes else null)
+                            }
+                            historyEntries = historyRepo.listAll()
+                        }
                         res.onFailure { errorMessage = it.message }
+                    }
+                }
+
+                fun installApkFile(file: File, fallbackUrl: String) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                        !packageManager.canRequestPackageInstalls()
+                    ) {
+                        Toast.makeText(
+                            this@MainActivity,
+                            getString(R.string.install_permission_needed),
+                            Toast.LENGTH_LONG,
+                        ).show()
+                        try {
+                            val settingsIntent = Intent(
+                                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                Uri.parse("package:$packageName"),
+                            )
+                            startActivity(settingsIntent)
+                        } catch (_: Exception) {
+                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(fallbackUrl)))
+                        }
+                        return
+                    }
+                    try {
+                        val uri = FileProvider.getUriForFile(
+                            this@MainActivity,
+                            "${BuildConfig.APPLICATION_ID}.fileprovider",
+                            file,
+                        )
+                        val install = Intent(Intent.ACTION_VIEW).apply {
+                            setDataAndType(uri, "application/vnd.android.package-archive")
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        startActivity(install)
+                    } catch (_: Exception) {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(fallbackUrl)))
                     }
                 }
 
@@ -240,6 +297,12 @@ class MainActivity : AppCompatActivity() {
                             NavigationBarItem(
                                 selected = tab == 1,
                                 onClick = { tab = 1 },
+                                icon = { Icon(Icons.Rounded.History, contentDescription = null) },
+                                label = { Text(stringResource(R.string.tab_history)) },
+                            )
+                            NavigationBarItem(
+                                selected = tab == 2,
+                                onClick = { tab = 2 },
                                 icon = { Icon(Icons.Rounded.CloudDownload, contentDescription = null) },
                                 label = { Text(stringResource(R.string.tab_models)) },
                             )
@@ -247,12 +310,14 @@ class MainActivity : AppCompatActivity() {
                     },
                 ) { padding ->
                     Box(modifier = Modifier.padding(padding)) {
-                        if (tab == 0) {
-                            ExtractScreen(
+                        when (tab) {
+                            0 -> ExtractScreen(
                                 mode = mode,
                                 onModeChange = { mode = it },
                                 lanUrl = lanUrl,
                                 onLanUrlChange = { lanUrl = it },
+                                engineAvailable = onDeviceRunner.isEngineAvailable(),
+                                availableRamGb = availableRamGb,
                                 previewBitmap = previewBitmap,
                                 isLoading = isLoading,
                                 result = result,
@@ -275,10 +340,26 @@ class MainActivity : AppCompatActivity() {
                                         errorMessage = getString(R.string.generic_error, e.message ?: "gallery")
                                     }
                                 },
+                                onRotateImage = {
+                                    val current = previewBitmap ?: return@ExtractScreen
+                                    val matrix = Matrix().apply { postRotate(90f) }
+                                    val rotated = Bitmap.createBitmap(current, 0, 0, current.width, current.height, matrix, true)
+                                    previewBitmap = rotated
+                                },
                                 onRunDemo = { runExtraction(byteArrayOf(1, 2, 3)) },
                             )
-                        } else {
-                            ModelsScreen(
+                            1 -> HistoryScreen(
+                                entries = historyEntries,
+                                onDelete = { id ->
+                                    historyRepo.delete(id)
+                                    historyEntries = historyRepo.listAll()
+                                },
+                                onClearAll = {
+                                    historyRepo.clearAll()
+                                    historyEntries = emptyList()
+                                },
+                            )
+                            else -> ModelsScreen(
                                 artifactStates = artifactStates,
                                 storageUsedBytes = downloadManager.totalStorageUsedBytes(),
                                 onDownload = { filename -> scope.launch { downloadManager.download(filename) } },
@@ -287,6 +368,8 @@ class MainActivity : AppCompatActivity() {
                                 checkingUpdate = checkingUpdate,
                                 updateStatusMessage = updateStatus,
                                 availableUpdate = availableUpdate,
+                                apkDownloadProgress = apkDownloadProgress,
+                                downloadedApkPath = downloadedApkPath,
                                 onCheckUpdates = {
                                     checkingUpdate = true
                                     scope.launch {
@@ -301,52 +384,33 @@ class MainActivity : AppCompatActivity() {
                                 },
                                 onInstallUpdate = { info ->
                                     availableUpdate = null
-                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-                                        !packageManager.canRequestPackageInstalls()
-                                    ) {
-                                        Toast.makeText(
-                                            this@MainActivity,
-                                            getString(R.string.install_permission_needed),
-                                            Toast.LENGTH_LONG,
-                                        ).show()
-                                        try {
-                                            val settingsIntent = Intent(
-                                                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                                                Uri.parse("package:$packageName"),
-                                            )
-                                            startActivity(settingsIntent)
-                                        } catch (_: Exception) {
-                                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.htmlUrl)))
-                                        }
-                                        return@ModelsScreen
-                                    }
                                     val apkUrl = info.apkDownloadUrl
                                     if (apkUrl != null) {
+                                        apkDownloadProgress = 0
                                         scope.launch {
                                             val target = File(cacheDir, "updates/aradockit-${info.tagName}.apk")
-                                            val res = updateChecker.downloadApk(apkUrl, target)
+                                            val res = updateChecker.downloadApk(apkUrl, target) { pct ->
+                                                apkDownloadProgress = pct
+                                            }
+                                            apkDownloadProgress = null
                                             res.onSuccess { file ->
-                                                try {
-                                                    val uri = FileProvider.getUriForFile(
-                                                        this@MainActivity,
-                                                        "${BuildConfig.APPLICATION_ID}.fileprovider",
-                                                        file,
-                                                    )
-                                                    val install = Intent(Intent.ACTION_VIEW).apply {
-                                                        setDataAndType(uri, "application/vnd.android.package-archive")
-                                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                                    }
-                                                    startActivity(install)
-                                                } catch (_: Exception) {
-                                                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.htmlUrl)))
-                                                }
+                                                downloadedApkPath = file.absolutePath
+                                                installApkFile(file, info.htmlUrl)
                                             }.onFailure {
+                                                updateStatus = it.message
                                                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.htmlUrl)))
                                             }
                                         }
                                     } else {
                                         startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.htmlUrl)))
                                     }
+                                },
+                                onInstallDownloadedApk = {
+                                    val path = downloadedApkPath ?: return@ModelsScreen
+                                    installApkFile(
+                                        File(path),
+                                        "https://github.com/tahadeab-ai/aradockit/releases/latest",
+                                    )
                                 },
                                 onDismissUpdate = { availableUpdate = null },
                             )

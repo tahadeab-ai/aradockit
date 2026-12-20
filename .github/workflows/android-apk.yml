@@ -39,23 +39,60 @@ jobs:
         with:
           gradle-version: "8.10.2"
 
-      - name: Run unit tests and assemble debug APK
-        run: gradle :aradockit-core:test :sample-app:testDebugUnitTest :sample-app:assembleDebug --no-daemon
-
-      - name: Rename debug APK artifact
+      - name: Cross-compile static arm64-v8a llama-mtmd-cli (NDK)
         run: |
-          cp sample-app/build/outputs/apk/debug/sample-app-debug.apk aradockit-sample-v0.4.1-debug.apk
-          ls -lh aradockit-sample-v0.4.1-debug.apk
+          NDK_DIR="${ANDROID_NDK_HOME:-}"
+          if [ -z "$NDK_DIR" ]; then
+            NDK_DIR="$(ls -d "${ANDROID_HOME}"/ndk/* 2>/dev/null | sort -V | tail -n 1)"
+          fi
+          echo "Using Android NDK: $NDK_DIR"
+          git clone --depth 1 https://github.com/ggml-org/llama.cpp.git /tmp/llama.cpp
+          cmake -B /tmp/llama.cpp/build-android -S /tmp/llama.cpp -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$NDK_DIR/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-26 \
+            -DBUILD_SHARED_LIBS=OFF \
+            -DLLAMA_CURL=OFF \
+            -DLLAMA_OPENSSL=OFF \
+            -DGGML_OPENMP=OFF \
+            -DCMAKE_BUILD_TYPE=Release
+          cmake --build /tmp/llama.cpp/build-android --target llama-mtmd-cli -j"$(nproc)"
+          mkdir -p sample-app/src/main/jniLibs/arm64-v8a
+          cp /tmp/llama.cpp/build-android/bin/llama-mtmd-cli sample-app/src/main/jniLibs/arm64-v8a/libllama_mtmd.so
+          chmod +x sample-app/src/main/jniLibs/arm64-v8a/libllama_mtmd.so
+          ls -lh sample-app/src/main/jniLibs/arm64-v8a/libllama_mtmd.so
+
+      - name: Run unit tests and assemble signed arm64 APK
+        env:
+          ARADOCKIT_KEYSTORE_B64: ${{ secrets.ARADOCKIT_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ARADOCKIT_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ARADOCKIT_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ARADOCKIT_KEY_PASSWORD }}
+        run: |
+          if [ -n "$ARADOCKIT_KEYSTORE_B64" ]; then
+            echo "$ARADOCKIT_KEYSTORE_B64" | base64 -d > /tmp/aradockit-release.jks
+            export KEYSTORE_PATH=/tmp/aradockit-release.jks
+            echo "Signing with persistent release keystore."
+          else
+            echo "No release keystore secret found; using debug fallback signing."
+          fi
+          gradle :aradockit-core:test :sample-app:testDebugUnitTest :sample-app:assembleRelease --no-daemon
+
+      - name: Rename and verify libllama_mtmd.so inside APK
+        run: |
+          cp sample-app/build/outputs/apk/release/sample-app-release.apk aradockit-v0.5.0-arm64.apk
+          ls -lh aradockit-v0.5.0-arm64.apk
+          unzip -l aradockit-v0.5.0-arm64.apk | grep "lib/arm64-v8a/libllama_mtmd.so"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: aradockit-sample-v0.4.1-debug.apk
-          path: android/aradockit-sample-v0.4.1-debug.apk
+          name: aradockit-v0.5.0-arm64.apk
+          path: android/aradockit-v0.5.0-arm64.apk
           if-no-files-found: error
 
       - name: Attach APK to GitHub Release
         if: github.event_name == 'release'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload "${{ github.event.release.tag_name }}" aradockit-sample-v0.4.1-debug.apk --clobber
+        run: gh release upload "${{ github.event.release.tag_name }}" aradockit-v0.5.0-arm64.apk --clobber
