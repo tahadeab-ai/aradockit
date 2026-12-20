@@ -1,7 +1,7 @@
-# AraDocKit (`v0.2.0` Beta)
+# AraDocKit (`v0.3.0` Beta)
 
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache%202.0-315D91?style=flat-square)](LICENSE)
-[![Status: Beta](https://img.shields.io/badge/Status-v0.2.0%20Beta-blue?style=flat-square)](https://github.com/tahadeab-ai/aradockit/releases/tag/v0.2.0)
+[![Status: Beta](https://img.shields.io/badge/Status-v0.3.0%20Beta-blue?style=flat-square)](https://github.com/tahadeab-ai/aradockit/releases)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)](pyproject.toml)
 [![CI](https://github.com/tahadeab-ai/aradockit/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tahadeab-ai/aradockit/actions/workflows/ci.yml)
 
@@ -48,8 +48,14 @@ print(result.to_dict())
 ## CLI Quickstart
 
 ```bash
-pip install -e ".[dev]"
+pip install aradockit
+# or from GitHub:
+pip install git+https://github.com/tahadeab-ai/aradockit.git
+```
 
+### CLI Quickstart
+
+```bash
 # Show SDK metadata & ecosystem links
 aradockit info
 

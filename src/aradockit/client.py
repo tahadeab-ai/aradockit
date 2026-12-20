@@ -18,6 +18,7 @@ from aradockit.calibration import (
     OperatingProfile,
     calibrate_extraction,
 )
+from aradockit.preprocess import preprocess_image
 from aradockit.prompts import build_extraction_prompt
 from aradockit.schema import ExtractionResult
 
@@ -86,9 +87,9 @@ class AraDocExtractor:
         )
         self._prompt = build_extraction_prompt()
 
-    def extract(self, image: ImageInput) -> ExtractionResult:
+    def extract(self, image: ImageInput, *, preprocess: bool = True) -> ExtractionResult:
         """Run extraction and return a calibrated ExtractionResult."""
-        image_bytes = _load_image_bytes(image)
+        image_bytes = preprocess_image(image) if preprocess else _load_image_bytes(image)
         response = self.backend.infer(image_bytes, self._prompt)
         return calibrate_extraction(
             response.raw_text,
@@ -109,6 +110,7 @@ def extract(
     abstain_threshold: float = DEFAULT_ABSTAIN_THRESHOLD,
     base_url: str | None = None,
     mock_scenario: MockScenario = "clean",
+    preprocess: bool = True,
 ) -> ExtractionResult:
     """Extract canonical Arabic/bilingual document fields with calibrated confidence."""
     extractor = AraDocExtractor(
@@ -119,4 +121,4 @@ def extract(
         base_url=base_url,
         mock_scenario=mock_scenario,
     )
-    return extractor.extract(image)
+    return extractor.extract(image, preprocess=preprocess)

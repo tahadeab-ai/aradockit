@@ -49,6 +49,11 @@ def _build_parser() -> argparse.ArgumentParser:
         default="clean",
         help="Scenario when using --backend mock.",
     )
+    p_extract.add_argument(
+        "--no-preprocess",
+        action="store_true",
+        help="Disable smart receipt preprocessing before inference.",
+    )
     p_extract.add_argument("--pretty", action="store_true", help="Pretty-print JSON output.")
 
     p_models = subparsers.add_parser("models", help="List verified GGUF artifacts and HF URLs.")
@@ -121,6 +126,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             abstain_threshold=args.threshold,
             base_url=args.url,
             mock_scenario=args.mock_scenario,
+            preprocess=not args.no_preprocess,
         )
         indent = 2 if args.pretty else None
         print(json.dumps(result.to_dict(), indent=indent, ensure_ascii=False))
