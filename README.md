@@ -1,7 +1,8 @@
 # AraDocKit (`v0.4.0` Beta)
 
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache%202.0-315D91?style=flat-square)](LICENSE)
-[![Status: Beta](https://img.shields.io/badge/Status-v0.4.0%20Beta-blue?style=flat-square)](https://github.com/tahadeab-ai/aradockit/releases)
+[![PyPI](https://img.shields.io/pypi/v/aradockit?style=flat-square&logo=pypi&logoColor=white)](https://pypi.org/project/aradockit/)
+[![Status: Beta](https://img.shields.io/badge/Status-v0.4.0%20Beta-blue?style=flat-square)](https://github.com/tahadeab-ai/aradockit/releases/tag/v0.4.0)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)](pyproject.toml)
 [![CI](https://github.com/tahadeab-ai/aradockit/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tahadeab-ai/aradockit/actions/workflows/ci.yml)
 
@@ -147,9 +148,16 @@ println("confidence=${result.confidence}, abstain=${result.abstain}, currency=${
 
 ## Ecosystem
 
-- **Benchmark & Frozen Scorer:** [`tahadeab-ai/aradegdoc-bench`](https://github.com/tahadeab-ai/aradegdoc-bench) (`v2.1.1`)
-- **GGUF Model Weights:** [`tahadhiab/aradegdoc-vlm-gguf`](https://huggingface.co/tahadhiab/aradegdoc-vlm-gguf)
-- **Live Interactive Demo:** [`tahadhiab/aradegdoc-demo`](https://huggingface.co/spaces/tahadhiab/aradegdoc-demo)
+| Component | Link | Version / Notes |
+| --- | --- | --- |
+| **Python SDK (`PyPI`)** | https://pypi.org/project/aradockit/ | `pip install aradockit` (`v0.4.0`) |
+| **SDK + Bilingual Android App** | https://github.com/tahadeab-ai/aradockit | Thin APK (`15.53 MiB`): [v0.4.0 Release](https://github.com/tahadeab-ai/aradockit/releases/tag/v0.4.0) |
+| **Benchmark & Technical Report** | https://github.com/tahadeab-ai/aradegdoc-bench | [`v2.1.1` Release + PDF](https://github.com/tahadeab-ai/aradegdoc-bench/releases/tag/v2.1.1) |
+| **OTA Model Registry** | https://github.com/tahadeab-ai/edge-modelops-registry | [`model-v1.0.4`](https://github.com/tahadeab-ai/edge-modelops-registry/releases/tag/model-v1.0.4) |
+| **HF Model (FP16 LoRA)** | https://huggingface.co/tahadhiab/aradegdoc-vlm | `v2.1.1`, `v2.0.1` tagged |
+| **HF GGUF / Ollama / Mobile LoRA** | https://huggingface.co/tahadhiab/aradegdoc-vlm-gguf | `1,407+` downloads (`v2.1.1`, `v2.0.1`) |
+| **HF Dataset** | https://huggingface.co/datasets/tahadhiab/aradegdoc-bench | `3,130` samples (`v2.1.0`, `v2.0.1`) |
+| **HF Live Demo Space** | https://huggingface.co/spaces/tahadhiab/aradegdoc-demo | Interactive Gradio demo |
 
 ---
 
