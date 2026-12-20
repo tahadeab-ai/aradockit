@@ -92,7 +92,7 @@ def test_models_registry_and_cli_commands(tmp_path: Path, capsys) -> None:
 
     assert cli_main(["info"]) == 0
     info_out = json.loads(capsys.readouterr().out)
-    assert info_out["version"] == "0.3.0"
+    assert info_out["version"] == "0.4.0"
     assert info_out["license"] == "Apache-2.0"
 
     assert cli_main(["models", "--version", "v2.0.1"]) == 0

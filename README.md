@@ -1,7 +1,7 @@
-# AraDocKit (`v0.3.0` Beta)
+# AraDocKit (`v0.4.0` Beta)
 
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache%202.0-315D91?style=flat-square)](LICENSE)
-[![Status: Beta](https://img.shields.io/badge/Status-v0.3.0%20Beta-blue?style=flat-square)](https://github.com/tahadeab-ai/aradockit/releases)
+[![Status: Beta](https://img.shields.io/badge/Status-v0.4.0%20Beta-blue?style=flat-square)](https://github.com/tahadeab-ai/aradockit/releases)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)](pyproject.toml)
 [![CI](https://github.com/tahadeab-ai/aradockit/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tahadeab-ai/aradockit/actions/workflows/ci.yml)
 
@@ -117,9 +117,13 @@ All scores below are reproduced verbatim from [`tahadeab-ai/aradegdoc-bench`](ht
 
 ---
 
-## Android / Kotlin Quickstart (`android/aradockit-core`)
+## Android / Kotlin Quickstart (`android/aradockit-core` & `android/sample-app`)
 
-AraDocKit ships a standalone Kotlin/JVM library module (`com.tahadeab.aradockit`) with exact cross-language parity to the Python SDK — ready to drop into Android apps (e.g. **AraVision AI**):
+AraDocKit ships a standalone Kotlin/JVM library module (`com.tahadeab.aradockit`) **plus** a lean, bilingual (**AR/EN + RTL**) Material 3 Android Reference App (`android/sample-app/`) built cleanly in GitHub Actions with **zero bundled weights**:
+
+- **Screen 1 — Extract:** Camera / Gallery / Demo, Mode selector (`Demo`, `Local LAN`, `Offline`), calibrated confidence %, abstention banner, per-field badges, Copy / Share JSON.
+- **Screen 2 — Models & Updates:** Resilient OTA model download manager (HTTP `Range` pause/resume, streaming `SHA-256` verification, delete/storage tracking) backed by `edge-modelops-registry` (`model-v1.0.4`), plus GitHub Releases self-updater.
+- **APK Downloads:** Built automatically on GitHub Actions (`Android APK Build` workflow / [Releases](https://github.com/tahadeab-ai/aradockit/releases)).
 
 ```kotlin
 import com.tahadeab.aradockit.AraDocExtractor

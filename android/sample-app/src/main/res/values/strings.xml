@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AraDocKit</string>
+    <string name="lang_toggle">العربية</string>
+    <string name="tab_extract">Extract</string>
+    <string name="tab_models">Models</string>
+    <string name="btn_camera">Camera</string>
+    <string name="btn_gallery">Gallery</string>
+    <string name="btn_run_demo">Run Demo</string>
+    <string name="mode_offline">Offline</string>
+    <string name="mode_lan">Local LAN</string>
+    <string name="mode_demo">Demo</string>
+    <string name="lan_url_label">Server URL (llama-server / Ollama)</string>
+    <string name="extracting">Extracting…</string>
+    <string name="confidence_label">Confidence</string>
+    <string name="abstained_banner">Model abstained — low confidence or illegible fields</string>
+    <string name="abstained_field">Abstained (null)</string>
+    <string name="btn_copy_json">Copy JSON</string>
+    <string name="btn_share_json">Share JSON</string>
+    <string name="copied_toast">JSON copied</string>
+    <string name="no_result_hint">Capture a receipt, pick from Gallery, or run Demo to inspect calibrated extraction.</string>
+    <string name="models_title">OTA Model Artifacts (v2.1.1)</string>
+    <string name="storage_used">Storage used: %1$s</string>
+    <string name="btn_download">Download</string>
+    <string name="btn_pause">Pause</string>
+    <string name="btn_resume">Resume</string>
+    <string name="btn_delete">Delete</string>
+    <string name="badge_verified">SHA-256 Verified</string>
+    <string name="status_idle">Not downloaded</string>
+    <string name="status_downloading">Downloading… %1$d%%</string>
+    <string name="status_paused">Paused (%1$d%%)</string>
+    <string name="status_verifying">Verifying SHA-256…</string>
+    <string name="status_installed">Installed</string>
+    <string name="status_error">Error: %1$s</string>
+    <string name="app_update_title">App Updates</string>
+    <string name="current_version">Current version: v%1$s</string>
+    <string name="btn_check_updates">Check for Updates</string>
+    <string name="up_to_date">You are on the latest version.</string>
+    <string name="update_available">Update available: %1$s</string>
+    <string name="btn_update_now">Download &amp; Install</string>
+    <string name="btn_later">Later</string>
+    <string name="offline_engine_notice">On-device native llama.cpp library not bundled in this thin APK. Use Local LAN or Demo mode, or attach native .so libs.</string>
+</resources>

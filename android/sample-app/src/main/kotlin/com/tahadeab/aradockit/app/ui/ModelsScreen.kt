@@ -1,0 +1,198 @@
+package com.tahadeab.aradockit.app.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.tahadeab.aradockit.app.BuildConfig
+import com.tahadeab.aradockit.app.R
+import com.tahadeab.aradockit.app.data.AppReleaseInfo
+import com.tahadeab.aradockit.app.data.ArtifactStatus
+import com.tahadeab.aradockit.app.data.ArtifactUiState
+import java.util.Locale
+
+@Composable
+fun ModelsScreen(
+    artifactStates: Map<String, ArtifactUiState>,
+    storageUsedBytes: Long,
+    onDownload: (String) -> Unit,
+    onPause: (String) -> Unit,
+    onDelete: (String) -> Unit,
+    checkingUpdate: Boolean,
+    updateStatusMessage: String?,
+    availableUpdate: AppReleaseInfo?,
+    onCheckUpdates: () -> Unit,
+    onInstallUpdate: (AppReleaseInfo) -> Unit,
+    onDismissUpdate: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.models_title),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+        )
+        Text(
+            text = stringResource(R.string.storage_used, formatBytes(storageUsedBytes)),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        artifactStates.values.forEach { state ->
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(state.artifact.filename, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                text = "${state.artifact.role} · ${formatBytes(state.artifact.sizeBytes)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (state.status == ArtifactStatus.INSTALLED) {
+                            AssistChip(
+                                onClick = {},
+                                label = {
+                                    Text(
+                                        stringResource(R.string.badge_verified),
+                                        color = Color(0xFF198754),
+                                    )
+                                },
+                            )
+                        }
+                    }
+
+                    val statusText = when (state.status) {
+                        ArtifactStatus.IDLE -> stringResource(R.string.status_idle)
+                        ArtifactStatus.DOWNLOADING -> stringResource(R.string.status_downloading, state.progressPercent)
+                        ArtifactStatus.PAUSED -> stringResource(R.string.status_paused, state.progressPercent)
+                        ArtifactStatus.VERIFYING -> stringResource(R.string.status_verifying)
+                        ArtifactStatus.INSTALLED -> stringResource(R.string.status_installed)
+                        ArtifactStatus.ERROR -> stringResource(R.string.status_error, state.errorMessage ?: "unknown")
+                    }
+                    Text(statusText, style = MaterialTheme.typography.bodySmall)
+
+                    if (state.status == ArtifactStatus.DOWNLOADING || state.status == ArtifactStatus.PAUSED || state.status == ArtifactStatus.VERIFYING) {
+                        LinearProgressIndicator(
+                            progress = { state.progressPercent / 100f },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        when (state.status) {
+                            ArtifactStatus.IDLE, ArtifactStatus.ERROR -> {
+                                Button(onClick = { onDownload(state.artifact.filename) }) {
+                                    Text(stringResource(R.string.btn_download))
+                                }
+                            }
+                            ArtifactStatus.DOWNLOADING -> {
+                                OutlinedButton(onClick = { onPause(state.artifact.filename) }) {
+                                    Text(stringResource(R.string.btn_pause))
+                                }
+                            }
+                            ArtifactStatus.PAUSED -> {
+                                Button(onClick = { onDownload(state.artifact.filename) }) {
+                                    Text(stringResource(R.string.btn_resume))
+                                }
+                                OutlinedButton(onClick = { onDelete(state.artifact.filename) }) {
+                                    Text(stringResource(R.string.btn_delete))
+                                }
+                            }
+                            ArtifactStatus.INSTALLED -> {
+                                OutlinedButton(onClick = { onDelete(state.artifact.filename) }) {
+                                    Text(stringResource(R.string.btn_delete))
+                                }
+                            }
+                            ArtifactStatus.VERIFYING -> Unit
+                        }
+                    }
+                }
+            }
+        }
+
+        // App update card
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.app_update_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = stringResource(R.string.current_version, BuildConfig.VERSION_NAME),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                if (updateStatusMessage != null) {
+                    Text(updateStatusMessage, style = MaterialTheme.typography.bodySmall)
+                }
+                Button(
+                    onClick = onCheckUpdates,
+                    enabled = !checkingUpdate,
+                ) {
+                    Text(stringResource(R.string.btn_check_updates))
+                }
+            }
+        }
+    }
+
+    if (availableUpdate != null) {
+        AlertDialog(
+            onDismissRequest = onDismissUpdate,
+            title = { Text(stringResource(R.string.update_available, availableUpdate.tagName)) },
+            text = { Text(availableUpdate.releaseNotes.ifBlank { availableUpdate.htmlUrl }) },
+            confirmButton = {
+                TextButton(onClick = { onInstallUpdate(availableUpdate) }) {
+                    Text(stringResource(R.string.btn_update_now))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismissUpdate) {
+                    Text(stringResource(R.string.btn_later))
+                }
+            },
+        )
+    }
+}
+
+private fun formatBytes(bytes: Long): String {
+    if (bytes <= 0L) return "0 B"
+    val mib = bytes / (1024.0 * 1024.0)
+    return if (mib >= 1.0) String.format(Locale.US, "%.2f MiB", mib) else "$bytes B"
+}

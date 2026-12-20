@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AraDocKit</string>
+    <string name="lang_toggle">English</string>
+    <string name="tab_extract">استخراج</string>
+    <string name="tab_models">النماذج</string>
+    <string name="btn_camera">الكاميرا</string>
+    <string name="btn_gallery">المعرض</string>
+    <string name="btn_run_demo">تشغيل تجربة</string>
+    <string name="mode_offline">دون إنترنت</string>
+    <string name="mode_lan">شبكة محلية</string>
+    <string name="mode_demo">تجريبي</string>
+    <string name="lan_url_label">رابط الخادم (llama-server / Ollama)</string>
+    <string name="extracting">جارٍ الاستخراج…</string>
+    <string name="confidence_label">الثقة</string>
+    <string name="abstained_banner">امتنع النموذج — ثقة منخفضة أو حقول غير مقروءة</string>
+    <string name="abstained_field">امتناع (null)</string>
+    <string name="btn_copy_json">نسخ JSON</string>
+    <string name="btn_share_json">مشاركة JSON</string>
+    <string name="copied_toast">تم نسخ JSON</string>
+    <string name="no_result_hint">التقط إيصالاً أو اختر من المعرض أو شغّل التجربة لفحص الاستخراج المعايَر.</string>
+    <string name="models_title">ملفات النموذج عبر الهواء (v2.1.1)</string>
+    <string name="storage_used">المساحة المستخدمة: %1$s</string>
+    <string name="btn_download">تنزيل</string>
+    <string name="btn_pause">إيقاف مؤقت</string>
+    <string name="btn_resume">استئناف</string>
+    <string name="btn_delete">حذف</string>
+    <string name="badge_verified">تم التحقق SHA-256</string>
+    <string name="status_idle">غير مُنزَّل</string>
+    <string name="status_downloading">جارٍ التنزيل… %1$d%%</string>
+    <string name="status_paused">متوقف مؤقتاً (%1$d%%)</string>
+    <string name="status_verifying">جارٍ التحقق من SHA-256…</string>
+    <string name="status_installed">مُثبَّت</string>
+    <string name="status_error">خطأ: %1$s</string>
+    <string name="app_update_title">تحديثات التطبيق</string>
+    <string name="current_version">الإصدار الحالي: v%1$s</string>
+    <string name="btn_check_updates">التحقق من التحديثات</string>
+    <string name="up_to_date">أنت تستخدم أحدث إصدار.</string>
+    <string name="update_available">تحديث متاح: %1$s</string>
+    <string name="btn_update_now">تنزيل وتثبيت</string>
+    <string name="btn_later">لاحقاً</string>
+    <string name="offline_engine_notice">مكتبة llama.cpp الأصلية غير مُضمَّنة في هذا التطبيق الخفيف. استخدم وضع الشبكة المحلية أو التجريبي.</string>
+</resources>

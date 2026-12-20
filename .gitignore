@@ -10,5 +10,6 @@ build/
 venv/
 *.gguf
 *.bin
+*.apk
 .env
 .env.*
