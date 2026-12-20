@@ -5,7 +5,7 @@ from aradockit.models import HF_REPO_ID, MODEL_REGISTRY, download_model, list_ar
 from aradockit.prompts import SYSTEM_PROMPT, build_extraction_prompt
 from aradockit.schema import CurrencyCode, DocRecord, ExtractionResult, LineItem
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 __all__ = [
     "AraDocExtractor",

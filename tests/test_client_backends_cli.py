@@ -92,12 +92,12 @@ def test_models_registry_and_cli_commands(tmp_path: Path, capsys) -> None:
 
     assert cli_main(["info"]) == 0
     info_out = json.loads(capsys.readouterr().out)
-    assert info_out["version"] == "0.1.0"
+    assert info_out["version"] == "0.2.0"
     assert info_out["license"] == "Apache-2.0"
 
     assert cli_main(["models", "--version", "v2.0.1"]) == 0
     models_out = capsys.readouterr().out
-    assert "aradegdoc-vlm-Q4_K_M.gguf" in models_out
+    assert "aradegdoc-vlm-2b-Q4_K_M.gguf" in models_out
     assert "1225.67" in models_out
 
     img_path = _make_sample_image(tmp_path / "sample.png")

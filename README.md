@@ -1,7 +1,7 @@
-# AraDocKit (`v0.1.0` Beta)
+# AraDocKit (`v0.2.0` Beta)
 
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache%202.0-315D91?style=flat-square)](LICENSE)
-[![Status: Beta](https://img.shields.io/badge/Status-v0.1.0%20Beta-blue?style=flat-square)](https://github.com/tahadeab-ai/aradockit/releases/tag/v0.1.0)
+[![Status: Beta](https://img.shields.io/badge/Status-v0.2.0%20Beta-blue?style=flat-square)](https://github.com/tahadeab-ai/aradockit/releases/tag/v0.2.0)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square&logo=python&logoColor=white)](pyproject.toml)
 [![CI](https://github.com/tahadeab-ai/aradockit/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tahadeab-ai/aradockit/actions/workflows/ci.yml)
 
@@ -81,6 +81,10 @@ aradockit download --quant Q4_K_M --version v2.1.1
 ## Verified Benchmark Performance (`AraDegDoc-Bench`)
 
 <p align="center">
+  <img src="assets/v2_1_1_benchmark_overview.png" alt="AraDegDoc-Bench v2.1.1 Overview" width="92%" />
+</p>
+
+<p align="center">
   <img src="assets/degradation_curves.png" alt="Paired L0-L3 Degradation Curves" width="48%" />
   <img src="assets/abstention_tradeoff.png" alt="Abstention vs Over-Extraction Trade-off" width="48%" />
 </p>
@@ -104,6 +108,30 @@ All scores below are reproduced verbatim from [`tahadeab-ai/aradegdoc-bench`](ht
 | `numind/NuExtract3` | 0.6756 [0.6667, 0.6844] | 0.6667 | 0.2141 [0.1860, 0.2411] | 0.6965 |
 | `Qwen/Qwen3.5-2B` (Base) | 0.5760 [0.5563, 0.5931] | 0.6333 | 0.1983 [0.1636, 0.2311] | 0.5929 |
 | `pytesseract-ara+eng` | 0.3298 [0.3178, 0.3409] | 0.1433 | 0.0833 [0.0301, 0.1376] | **0.0729** |
+
+---
+
+## Android / Kotlin Quickstart (`android/aradockit-core`)
+
+AraDocKit ships a standalone Kotlin/JVM library module (`com.tahadeab.aradockit`) with exact cross-language parity to the Python SDK — ready to drop into Android apps (e.g. **AraVision AI**):
+
+```kotlin
+import com.tahadeab.aradockit.AraDocExtractor
+import com.tahadeab.aradockit.MockInferenceBackend
+
+val extractor = AraDocExtractor(backend = MockInferenceBackend())
+val result = extractor.extract(imageBytes)
+println("confidence=${result.confidence}, abstain=${result.abstain}, currency=${result.json["currency"]}")
+```
+
+### Verified OTA Artifacts (`edge-modelops-registry` `model-v1.0.4`, HF `v2.1.1`)
+
+| Artifact | Role | Size (bytes) | SHA-256 |
+| --- | --- | ---: | --- |
+| `aradegdoc-vlm-2b-Q4_K_M.gguf` | `weights` | `1,285,213,152` | `94b1aef6396ac150059938063e679c28d2a1edf11dfe12954912a5cb81ebeb48` |
+| `aradegdoc-vlm-2b-Q8_0.gguf` | `weights` | `2,012,015,584` | `7ed9a76ae2b8a51ad7e5a50c018fb95062e26438414a8e3a35b1f3e20003af80` |
+| `mmproj-aradegdoc-vlm-2b-f16.gguf` | `mmproj` | `668,226,592` | `b556f18de1239d806dd91fea86df385d17951a682e6455e5b1e75554c7eb1bf2` |
+| `aradegdoc-vlm-2b-lora-f16.gguf` | `lora` | `21,837,600` | `f8b402979d1dd916140e04383c63e2d72b8cf28f5034dfe1946f5a27360d11b3` |
 
 ---
 

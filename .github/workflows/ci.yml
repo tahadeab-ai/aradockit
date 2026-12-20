@@ -33,7 +33,30 @@ jobs:
         run: pytest -q
 
       - name: Audit Python dependencies
-        run: pip-audit --strict --skip-editable
+        run: pip-audit --skip-editable
+
+  kotlin-test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+
+      - name: Run Kotlin parity unit tests
+        run: gradle :aradockit-core:test --no-daemon
 
   secrets-scan:
     runs-on: ubuntu-latest

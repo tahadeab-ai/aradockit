@@ -22,25 +22,25 @@ class ModelArtifact:
 MODEL_REGISTRY: dict[str, ModelArtifact] = {
     "Q4_K_M": ModelArtifact(
         quant="Q4_K_M",
-        filename="aradegdoc-vlm-Q4_K_M.gguf",
+        filename="aradegdoc-vlm-2b-Q4_K_M.gguf",
         size_mib=1225.67,
         description="Recommended 4-bit quantized VLM weights for CPU/laptop offline inference.",
     ),
     "Q8_0": ModelArtifact(
         quant="Q8_0",
-        filename="aradegdoc-vlm-Q8_0.gguf",
+        filename="aradegdoc-vlm-2b-Q8_0.gguf",
         size_mib=1918.81,
         description="High-precision 8-bit quantized VLM weights.",
     ),
     "mmproj-f16": ModelArtifact(
         quant="mmproj-f16",
-        filename="mmproj-aradegdoc-vlm-f16.gguf",
+        filename="mmproj-aradegdoc-vlm-2b-f16.gguf",
         size_mib=637.27,
         description="FP16 multimodal vision projector required alongside GGUF weights.",
     ),
     "mobile-lora": ModelArtifact(
         quant="mobile-lora",
-        filename="aradegdoc-vlm-lora-mobile.gguf",
+        filename="aradegdoc-vlm-2b-lora-f16.gguf",
         size_mib=20.83,
         description="Lightweight LoRA adapter GGUF for mobile/edge runtimes.",
     ),
