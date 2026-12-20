@@ -1,26 +1,40 @@
 package com.tahadeab.aradockit.app
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CloudDownload
-import androidx.compose.material.icons.filled.DocumentScanner
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.DocumentScanner
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -32,10 +46,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.os.LocaleListCompat
+import androidx.exifinterface.media.ExifInterface
 import com.tahadeab.aradockit.ExtractionResult
 import com.tahadeab.aradockit.app.data.AppReleaseInfo
 import com.tahadeab.aradockit.app.data.AppUpdateChecker
@@ -44,6 +63,7 @@ import com.tahadeab.aradockit.app.data.InferenceRouter
 import com.tahadeab.aradockit.app.data.ModelDownloadManager
 import com.tahadeab.aradockit.app.ui.ExtractScreen
 import com.tahadeab.aradockit.app.ui.ModelsScreen
+import com.tahadeab.aradockit.app.ui.theme.AraDocKitTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -63,14 +83,16 @@ class MainActivity : AppCompatActivity() {
         val updateChecker = AppUpdateChecker()
 
         setContent {
-            MaterialTheme {
+            AraDocKitTheme {
                 val scope = rememberCoroutineScope()
                 var tab by remember { mutableIntStateOf(0) }
                 var mode by remember { mutableStateOf(InferenceMode.DEMO) }
                 var lanUrl by remember { mutableStateOf("http://192.168.1.100:8080") }
+                var previewBitmap by remember { mutableStateOf<Bitmap?>(null) }
                 var isLoading by remember { mutableStateOf(false) }
                 var result by remember { mutableStateOf<ExtractionResult?>(null) }
                 var errorMessage by remember { mutableStateOf<String?>(null) }
+                var pendingCameraFile by remember { mutableStateOf<File?>(null) }
 
                 val artifactStates by downloadManager.states.collectAsState()
                 var checkingUpdate by remember { mutableStateOf(false) }
@@ -95,11 +117,49 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
 
-                val cameraLauncher = rememberLauncherForActivityResult(
-                    ActivityResultContracts.TakePicturePreview(),
-                ) { bitmap ->
-                    if (bitmap != null) {
-                        runExtraction(resizeAndCompress(bitmap))
+                val takePictureLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.TakePicture(),
+                ) { success ->
+                    val file = pendingCameraFile
+                    if (success && file != null && file.isFile) {
+                        scope.launch {
+                            val decoded = withContext(Dispatchers.IO) {
+                                decodeSafeUprightBitmap(file)
+                            }
+                            if (decoded != null) {
+                                val (bmp, bytes) = decoded
+                                previewBitmap = bmp
+                                runExtraction(bytes)
+                            } else {
+                                errorMessage = getString(R.string.generic_error, "decode image")
+                            }
+                        }
+                    }
+                }
+
+                fun launchCameraSafely() {
+                    try {
+                        val cameraDir = File(cacheDir, "camera").apply { mkdirs() }
+                        val photoFile = File(cameraDir, "capture_${System.currentTimeMillis()}.jpg")
+                        pendingCameraFile = photoFile
+                        val uri = FileProvider.getUriForFile(
+                            this@MainActivity,
+                            "${BuildConfig.APPLICATION_ID}.fileprovider",
+                            photoFile,
+                        )
+                        takePictureLauncher.launch(uri)
+                    } catch (e: Exception) {
+                        errorMessage = getString(R.string.generic_error, e.message ?: "camera")
+                    }
+                }
+
+                val cameraPermissionLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.RequestPermission(),
+                ) { granted ->
+                    if (granted) {
+                        launchCameraSafely()
+                    } else {
+                        errorMessage = getString(R.string.camera_permission_denied)
                     }
                 }
 
@@ -108,13 +168,20 @@ class MainActivity : AppCompatActivity() {
                 ) { uri: Uri? ->
                     if (uri != null) {
                         scope.launch {
-                            val bytes = withContext(Dispatchers.IO) {
-                                contentResolver.openInputStream(uri)?.use { stream ->
-                                    val bmp = BitmapFactory.decodeStream(stream)
-                                    if (bmp != null) resizeAndCompress(bmp) else null
+                            val decoded = withContext(Dispatchers.IO) {
+                                try {
+                                    decodeSafeFromUri(uri)
+                                } catch (_: Exception) {
+                                    null
                                 }
                             }
-                            if (bytes != null) runExtraction(bytes)
+                            if (decoded != null) {
+                                val (bmp, bytes) = decoded
+                                previewBitmap = bmp
+                                runExtraction(bytes)
+                            } else {
+                                errorMessage = getString(R.string.generic_error, "open image")
+                            }
                         }
                     }
                 }
@@ -122,7 +189,29 @@ class MainActivity : AppCompatActivity() {
                 Scaffold(
                     topBar = {
                         TopAppBar(
-                            title = { Text(stringResource(R.string.app_name)) },
+                            title = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.app_name),
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        shape = RoundedCornerShape(999.dp),
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.app_version_badge),
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                        )
+                                    }
+                                }
+                            },
                             actions = {
                                 TextButton(
                                     onClick = {
@@ -133,7 +222,9 @@ class MainActivity : AppCompatActivity() {
                                         )
                                     },
                                 ) {
-                                    Text(stringResource(R.string.lang_toggle))
+                                    Icon(Icons.Rounded.Translate, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(stringResource(R.string.lang_toggle), fontWeight = FontWeight.SemiBold)
                                 }
                             },
                         )
@@ -143,13 +234,13 @@ class MainActivity : AppCompatActivity() {
                             NavigationBarItem(
                                 selected = tab == 0,
                                 onClick = { tab = 0 },
-                                icon = { Icon(Icons.Default.DocumentScanner, contentDescription = null) },
+                                icon = { Icon(Icons.Rounded.DocumentScanner, contentDescription = null) },
                                 label = { Text(stringResource(R.string.tab_extract)) },
                             )
                             NavigationBarItem(
                                 selected = tab == 1,
                                 onClick = { tab = 1 },
-                                icon = { Icon(Icons.Default.CloudDownload, contentDescription = null) },
+                                icon = { Icon(Icons.Rounded.CloudDownload, contentDescription = null) },
                                 label = { Text(stringResource(R.string.tab_models)) },
                             )
                         }
@@ -162,11 +253,28 @@ class MainActivity : AppCompatActivity() {
                                 onModeChange = { mode = it },
                                 lanUrl = lanUrl,
                                 onLanUrlChange = { lanUrl = it },
+                                previewBitmap = previewBitmap,
                                 isLoading = isLoading,
                                 result = result,
                                 errorMessage = errorMessage,
-                                onCaptureCamera = { cameraLauncher.launch(null) },
-                                onPickGallery = { galleryLauncher.launch("image/*") },
+                                onCaptureCamera = {
+                                    val granted = ContextCompat.checkSelfPermission(
+                                        this@MainActivity,
+                                        Manifest.permission.CAMERA,
+                                    ) == PackageManager.PERMISSION_GRANTED
+                                    if (granted) {
+                                        launchCameraSafely()
+                                    } else {
+                                        cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                                    }
+                                },
+                                onPickGallery = {
+                                    try {
+                                        galleryLauncher.launch("image/*")
+                                    } catch (e: Exception) {
+                                        errorMessage = getString(R.string.generic_error, e.message ?: "gallery")
+                                    }
+                                },
                                 onRunDemo = { runExtraction(byteArrayOf(1, 2, 3)) },
                             )
                         } else {
@@ -193,22 +301,45 @@ class MainActivity : AppCompatActivity() {
                                 },
                                 onInstallUpdate = { info ->
                                     availableUpdate = null
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                                        !packageManager.canRequestPackageInstalls()
+                                    ) {
+                                        Toast.makeText(
+                                            this@MainActivity,
+                                            getString(R.string.install_permission_needed),
+                                            Toast.LENGTH_LONG,
+                                        ).show()
+                                        try {
+                                            val settingsIntent = Intent(
+                                                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                                Uri.parse("package:$packageName"),
+                                            )
+                                            startActivity(settingsIntent)
+                                        } catch (_: Exception) {
+                                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.htmlUrl)))
+                                        }
+                                        return@ModelsScreen
+                                    }
                                     val apkUrl = info.apkDownloadUrl
                                     if (apkUrl != null) {
                                         scope.launch {
                                             val target = File(cacheDir, "updates/aradockit-${info.tagName}.apk")
                                             val res = updateChecker.downloadApk(apkUrl, target)
                                             res.onSuccess { file ->
-                                                val uri = FileProvider.getUriForFile(
-                                                    this@MainActivity,
-                                                    "${BuildConfig.APPLICATION_ID}.fileprovider",
-                                                    file,
-                                                )
-                                                val install = Intent(Intent.ACTION_VIEW).apply {
-                                                    setDataAndType(uri, "application/vnd.android.package-archive")
-                                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                                try {
+                                                    val uri = FileProvider.getUriForFile(
+                                                        this@MainActivity,
+                                                        "${BuildConfig.APPLICATION_ID}.fileprovider",
+                                                        file,
+                                                    )
+                                                    val install = Intent(Intent.ACTION_VIEW).apply {
+                                                        setDataAndType(uri, "application/vnd.android.package-archive")
+                                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                                    }
+                                                    startActivity(install)
+                                                } catch (_: Exception) {
+                                                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.htmlUrl)))
                                                 }
-                                                startActivity(install)
                                             }.onFailure {
                                                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.htmlUrl)))
                                             }
@@ -226,21 +357,70 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun resizeAndCompress(bitmap: Bitmap, maxSide: Int = 1536): ByteArray {
-        val longest = max(bitmap.width, bitmap.height)
-        val scaled = if (longest > maxSide) {
-            val ratio = maxSide.toFloat() / longest.toFloat()
-            Bitmap.createScaledBitmap(
-                bitmap,
-                (bitmap.width * ratio).roundToInt().coerceAtLeast(1),
-                (bitmap.height * ratio).roundToInt().coerceAtLeast(1),
-                true,
-            )
-        } else {
+    private fun decodeSafeUprightBitmap(file: File, maxSide: Int = 1536): Pair<Bitmap, ByteArray>? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        val sampleSize = computeInSampleSize(bounds.outWidth, bounds.outHeight, maxSide)
+        val opts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        val raw = BitmapFactory.decodeFile(file.absolutePath, opts) ?: return null
+        val upright = applyExifRotation(raw, file.absolutePath)
+        val resized = resizeIfNeeded(upright, maxSide)
+        val out = ByteArrayOutputStream()
+        resized.compress(Bitmap.CompressFormat.JPEG, 92, out)
+        return resized to out.toByteArray()
+    }
+
+    private fun decodeSafeFromUri(uri: Uri, maxSide: Int = 1536): Pair<Bitmap, ByteArray>? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        val sampleSize = computeInSampleSize(bounds.outWidth, bounds.outHeight, maxSide)
+        val opts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        val raw = contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
+            ?: return null
+        val resized = resizeIfNeeded(raw, maxSide)
+        val out = ByteArrayOutputStream()
+        resized.compress(Bitmap.CompressFormat.JPEG, 92, out)
+        return resized to out.toByteArray()
+    }
+
+    private fun computeInSampleSize(width: Int, height: Int, maxSide: Int): Int {
+        var sample = 1
+        val longest = max(width, height)
+        while (longest / (sample * 2) >= maxSide) {
+            sample *= 2
+        }
+        return sample
+    }
+
+    private fun applyExifRotation(bitmap: Bitmap, path: String): Bitmap {
+        return try {
+            val exif = ExifInterface(path)
+            val degrees = when (exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                else -> 0f
+            }
+            if (degrees == 0f) {
+                bitmap
+            } else {
+                val matrix = Matrix().apply { postRotate(degrees) }
+                Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+            }
+        } catch (_: Exception) {
             bitmap
         }
-        val out = ByteArrayOutputStream()
-        scaled.compress(Bitmap.CompressFormat.JPEG, 92, out)
-        return out.toByteArray()
+    }
+
+    private fun resizeIfNeeded(bitmap: Bitmap, maxSide: Int): Bitmap {
+        val longest = max(bitmap.width, bitmap.height)
+        if (longest <= maxSide) return bitmap
+        val ratio = maxSide.toFloat() / longest.toFloat()
+        return Bitmap.createScaledBitmap(
+            bitmap,
+            (bitmap.width * ratio).roundToInt().coerceAtLeast(1),
+            (bitmap.height * ratio).roundToInt().coerceAtLeast(1),
+            true,
+        )
     }
 }
