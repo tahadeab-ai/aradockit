@@ -1,0 +1,193 @@
+"""Deterministic JSON parsing, consistency checking, and confidence calibration."""
+
+from __future__ import annotations
+
+import json
+import math
+import re
+from datetime import date
+from typing import Any, Literal
+
+from pydantic import ValidationError
+
+from aradockit.schema import (
+    CORE_DOC_FIELDS,
+    SCALAR_DOC_FIELDS,
+    DocRecord,
+    ExtractionResult,
+)
+
+OperatingProfile = Literal["balanced", "strict-abstention"]
+
+PROFILE_TO_VERSION: dict[OperatingProfile, str] = {
+    "balanced": "v2.1.1",
+    "strict-abstention": "v2.0.1",
+}
+
+DEFAULT_ABSTAIN_THRESHOLD: float = 0.55
+
+_ALLOWED_CURRENCIES: frozenset[str] = frozenset({"SAR", "YER", "AED", "USD", "OTHER"})
+_ARABIC_INDIC_MAP = str.maketrans("٠١٢٣٤٥٦٧٨٩٫٬", "0123456789.,")
+_ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_FENCE_RE = re.compile(r"^\s*```(?:json)?\s*(.*?)\s*```\s*$", re.DOTALL | re.IGNORECASE)
+_NUMBER_RE = re.compile(r"-?\d+(?:[.,]\d+)?")
+
+
+def strip_markdown_fences(raw_text: str) -> str:
+    """Strip surrounding markdown code fences if a model emitted them."""
+    match = _FENCE_RE.match(raw_text)
+    return match.group(1).strip() if match else raw_text.strip()
+
+
+def parse_json_payload(raw_text: str) -> dict[str, Any] | None:
+    """Parse raw model output into a JSON object, or return None on failure."""
+    cleaned = strip_markdown_fences(raw_text)
+    if not cleaned:
+        return None
+    try:
+        parsed = json.loads(cleaned)
+    except (json.JSONDecodeError, TypeError):
+        return None
+    return parsed if isinstance(parsed, dict) else None
+
+
+def _parse_numeric_from_raw(raw_value: str) -> float | None:
+    """Extract a float from a raw total string supporting Arabic-Indic and Western digits."""
+    normalized = raw_value.translate(_ARABIC_INDIC_MAP)
+    match = _NUMBER_RE.search(normalized)
+    if not match:
+        return None
+    token = match.group(0)
+    if "," in token and "." in token:
+        token = token.replace(",", "")
+    elif "," in token:
+        parts = token.split(",")
+        token = token.replace(",", "") if len(parts[-1]) == 3 else token.replace(",", ".")
+    try:
+        value = float(token)
+    except ValueError:
+        return None
+    return value if math.isfinite(value) else None
+
+
+def _is_valid_iso_date(value: str) -> bool:
+    """Return True if value strictly matches a valid Gregorian YYYY-MM-DD date."""
+    if not _ISO_DATE_RE.match(value):
+        return False
+    try:
+        date.fromisoformat(value)
+    except ValueError:
+        return False
+    return True
+
+
+def _check_total_agreement(total_raw: str | None, total_numeric: float | None) -> bool | None:
+    """Return True if total_raw and total_numeric agree, False if mismatched, None if N/A."""
+    if total_raw is None or total_numeric is None:
+        return None
+    parsed = _parse_numeric_from_raw(total_raw)
+    if parsed is None:
+        return False
+    return math.isclose(parsed, total_numeric, rel_tol=1e-2, abs_tol=0.05)
+
+
+def _clamp01(value: float) -> float:
+    return max(0.0, min(1.0, round(value, 4)))
+
+
+def calibrate_extraction(
+    raw_text: str,
+    *,
+    backend: str,
+    model_version: str = "v2.1.1",
+    abstain_threshold: float = DEFAULT_ABSTAIN_THRESHOLD,
+    latency_ms: float = 0.0,
+    mean_logprob: float | None = None,
+) -> ExtractionResult:
+    """Validate raw model output and compute calibrated per-field and document confidence."""
+    payload = parse_json_payload(raw_text)
+    if payload is None:
+        return ExtractionResult(
+            json={},
+            confidence=0.0,
+            field_confidence={field: 0.0 for field in SCALAR_DOC_FIELDS},
+            abstain=True,
+            abstained_fields=list(SCALAR_DOC_FIELDS),
+            schema_valid=False,
+            model_version=model_version,
+            backend=backend,
+            latency_ms=max(0.0, latency_ms),
+        )
+
+    try:
+        record = DocRecord.model_validate(payload)
+    except ValidationError:
+        return ExtractionResult(
+            json={},
+            confidence=0.0,
+            field_confidence={field: 0.0 for field in SCALAR_DOC_FIELDS},
+            abstain=True,
+            abstained_fields=list(SCALAR_DOC_FIELDS),
+            schema_valid=False,
+            model_version=model_version,
+            backend=backend,
+            latency_ms=max(0.0, latency_ms),
+        )
+
+    data = record.model_dump()
+    abstained_fields = [field for field in SCALAR_DOC_FIELDS if data.get(field) is None]
+    all_core_abstained = all(data.get(field) is None for field in CORE_DOC_FIELDS)
+
+    total_ok = _check_total_agreement(record.total_raw, record.total_numeric)
+    date_ok = _is_valid_iso_date(record.date_iso) if record.date_iso is not None else None
+    currency_ok = (record.currency in _ALLOWED_CURRENCIES) if record.currency is not None else None
+
+    # Optional logprob prior mapped smoothly via exp(mean_logprob) clamped to [0, 1].
+    logprob_factor = 1.0
+    if mean_logprob is not None and math.isfinite(mean_logprob):
+        logprob_factor = _clamp01(math.exp(min(0.0, mean_logprob)))
+
+    field_confidence: dict[str, float] = {}
+    for field in SCALAR_DOC_FIELDS:
+        value = data.get(field)
+        if value is None:
+            field_confidence[field] = 0.0
+            continue
+        score = 0.90
+        if field in ("total_raw", "total_numeric") and total_ok is False:
+            score -= 0.55
+        elif field == "date_iso" and date_ok is False:
+            score -= 0.60
+        elif field == "currency" and currency_ok is False:
+            score -= 0.60
+        field_confidence[field] = _clamp01(score * logprob_factor)
+
+    present_core = [field for field in CORE_DOC_FIELDS if data.get(field) is not None]
+    core_coverage = len(present_core) / len(CORE_DOC_FIELDS)
+
+    if all_core_abstained:
+        doc_confidence = 0.0
+    else:
+        mean_present_core = sum(field_confidence[f] for f in present_core) / len(present_core)
+        doc_confidence = 0.55 * mean_present_core + 0.45 * core_coverage
+        if total_ok is False:
+            doc_confidence -= 0.25
+        if date_ok is False:
+            doc_confidence -= 0.15
+        if currency_ok is False:
+            doc_confidence -= 0.15
+        doc_confidence = _clamp01(doc_confidence)
+
+    abstain = bool(all_core_abstained or doc_confidence < abstain_threshold)
+
+    return ExtractionResult(
+        json=data,
+        confidence=doc_confidence,
+        field_confidence=field_confidence,
+        abstain=abstain,
+        abstained_fields=abstained_fields,
+        schema_valid=True,
+        model_version=model_version,
+        backend=backend,
+        latency_ms=max(0.0, latency_ms),
+    )

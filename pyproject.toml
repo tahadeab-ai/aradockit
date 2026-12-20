@@ -1,0 +1,78 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "aradockit"
+version = "0.1.0"
+description = "Offline-first Arabic & bilingual document extraction SDK with calibrated confidence and abstention — powered by AraDegDoc-VLM GGUF."
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.10"
+authors = [
+    { name = "Taha Mohammed Mohammed Saleh Dhiab", email = "tahadeab60@gmail.com" },
+]
+keywords = [
+    "arabic-ocr",
+    "document-ai",
+    "vlm",
+    "gguf",
+    "offline-ai",
+    "abstention",
+    "json-extraction",
+    "llama-cpp",
+    "python-sdk",
+    "qwen",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: Apache Software License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = [
+    "pydantic>=2.0",
+    "pillow>=10.0",
+    "httpx>=0.27",
+    "huggingface-hub>=0.24",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.6",
+    "pip-audit>=2.7",
+]
+llama = [
+    "llama-cpp-python>=0.3.0",
+]
+
+[project.scripts]
+aradockit = "aradockit.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/tahadeab-ai/aradockit"
+Repository = "https://github.com/tahadeab-ai/aradockit"
+Benchmark = "https://github.com/tahadeab-ai/aradegdoc-bench"
+Models = "https://huggingface.co/tahadhiab/aradegdoc-vlm-gguf"
+Demo = "https://huggingface.co/spaces/tahadhiab/aradegdoc-demo"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/aradockit"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"

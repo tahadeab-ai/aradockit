@@ -1,0 +1,10 @@
+AraDocKit
+Copyright 2026 Taha Mohammed Mohammed Saleh Dhiab
+
+This product includes software and design patterns built on:
+- AraDegDoc-Bench (https://github.com/tahadeab-ai/aradegdoc-bench), Apache-2.0.
+- AraDegDoc-VLM GGUF weights (https://huggingface.co/tahadhiab/aradegdoc-vlm-gguf),
+  fine-tuned from Qwen/Qwen3.5-2B.
+
+Qwen3.5-2B is developed by the Qwen Team (Alibaba Cloud). Verify the upstream
+base model license terms separately before commercial redistribution of weights.
