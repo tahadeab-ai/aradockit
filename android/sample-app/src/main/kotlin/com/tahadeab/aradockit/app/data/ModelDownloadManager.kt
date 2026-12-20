@@ -223,7 +223,7 @@ class ModelDownloadManager(
                 role = "weights",
                 url = "https://huggingface.co/tahadhiab/aradegdoc-vlm-gguf/resolve/v2.1.1/aradegdoc-vlm-2b-Q4_K_M.gguf",
                 sizeBytes = 1_285_213_152L,
-                sha256 = "94b1aef6396ac150059938063e679c28d2a1edf11dfe12954912a5cb81ebeb48",
+                sha256 = "8ff02f88297a98277fcdd1e24de189a2dc4374ab64f7a30d8d6e8e8523de0839",
             ),
             RegistryArtifact(
                 filename = "mmproj-aradegdoc-vlm-2b-f16.gguf",
@@ -236,8 +236,8 @@ class ModelDownloadManager(
                 filename = "aradegdoc-vlm-2b-lora-f16.gguf",
                 role = "lora",
                 url = "https://huggingface.co/tahadhiab/aradegdoc-vlm-gguf/resolve/v2.1.1/aradegdoc-vlm-2b-lora-f16.gguf",
-                sizeBytes = 21_837_600L,
-                sha256 = "f8b402979d1dd916140e04383c63e2d72b8cf28f5034dfe1946f5a27360d11b3",
+                sizeBytes = 21_837_184L,
+                sha256 = "61f3a0abcfd73453395ae7f91afa4645cdab778f361d21833ebd74c166f32426",
             ),
         )
     }

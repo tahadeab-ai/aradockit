@@ -135,14 +135,14 @@ val result = extractor.extract(imageBytes)
 println("confidence=${result.confidence}, abstain=${result.abstain}, currency=${result.json["currency"]}")
 ```
 
-### Verified OTA Artifacts (`edge-modelops-registry` `model-v1.0.4`, HF `v2.1.1`)
+### Verified OTA Artifacts (`edge-modelops-registry` `model-v1.0.5`, HF `v2.1.1`)
 
 | Artifact | Role | Size (bytes) | SHA-256 |
 | --- | --- | ---: | --- |
-| `aradegdoc-vlm-2b-Q4_K_M.gguf` | `weights` | `1,285,213,152` | `94b1aef6396ac150059938063e679c28d2a1edf11dfe12954912a5cb81ebeb48` |
-| `aradegdoc-vlm-2b-Q8_0.gguf` | `weights` | `2,012,015,584` | `7ed9a76ae2b8a51ad7e5a50c018fb95062e26438414a8e3a35b1f3e20003af80` |
+| `aradegdoc-vlm-2b-Q4_K_M.gguf` | `weights` | `1,285,213,152` | `8ff02f88297a98277fcdd1e24de189a2dc4374ab64f7a30d8d6e8e8523de0839` |
+| `aradegdoc-vlm-2b-Q8_0.gguf` | `weights` | `2,012,015,584` | `f9a2c78718c2ddff6e3718b4db5590aad0edfffaf78aa6b10feead49da883c22` |
 | `mmproj-aradegdoc-vlm-2b-f16.gguf` | `mmproj` | `668,226,592` | `b556f18de1239d806dd91fea86df385d17951a682e6455e5b1e75554c7eb1bf2` |
-| `aradegdoc-vlm-2b-lora-f16.gguf` | `lora` | `21,837,600` | `f8b402979d1dd916140e04383c63e2d72b8cf28f5034dfe1946f5a27360d11b3` |
+| `aradegdoc-vlm-2b-lora-f16.gguf` | `lora` | `21,837,184` | `61f3a0abcfd73453395ae7f91afa4645cdab778f361d21833ebd74c166f32426` |
 
 ---
 
