@@ -8,9 +8,13 @@
 
 **Offline-first Arabic & bilingual document extraction SDK with calibrated confidence and abstention instead of hallucination** — powered by [`tahadhiab/aradegdoc-vlm-gguf`](https://huggingface.co/tahadhiab/aradegdoc-vlm-gguf) (`v2.1.1` & `v2.0.1`).
 
-> **Status:** Reference SDK **v0.1.0 Beta**. Designed for local offline workflows, evaluation harnesses, and prototyping. Not yet positioned as production-ready.
+> **Status:** Reference SDK **Beta**. Designed for local offline workflows, evaluation harnesses, and prototyping. Not yet positioned as production-ready.
 
 ---
+
+**Model benchmark.** AraDegDoc-Bench evaluates extraction quality. The `test_paired` KV-F1 of 0.8871 and Overall OE of 0.0141 below belong to AraDegDoc-VLM v2.0.1.
+
+**SDK runtime.** The Python SDK validates each response, computes confidence and records `latency_ms` for that extraction. The Android APK size describes the download. These figures do not establish phone inference speed, memory use or quantized-model accuracy.
 
 ## Why AraDocKit?
 
@@ -45,6 +49,25 @@ print(result.to_dict())
 ```
 
 ---
+### Field-level abstention
+
+Suppose a receipt total is legible but the date is smudged. This illustrative excerpt shows the corresponding result fields when the rest of the document passes the confidence threshold.
+
+```json
+{
+  "json": {
+    "currency": "SAR",
+    "total_raw": "125.00",
+    "total_numeric": 125.00,
+    "date_iso": null
+  },
+  "abstained_fields": ["date_iso"],
+  "abstain": false
+}
+```
+
+The missing date stays `null`. The top-level `abstain` flag applies to the whole document, so the caller can still use the total.
+
 
 ## CLI Quickstart
 
@@ -85,7 +108,7 @@ aradockit download --quant Q4_K_M --version v2.1.1
 
 ---
 
-## Verified Benchmark Performance (`AraDegDoc-Bench`)
+## Upstream model benchmarks (AraDegDoc-Bench)
 
 <p align="center">
   <img src="assets/v2_1_1_benchmark_overview.png" alt="AraDegDoc-Bench v2.1.1 Overview" width="92%" />
