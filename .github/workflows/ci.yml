@@ -33,7 +33,7 @@ jobs:
         run: pytest -q
 
       - name: Audit Python dependencies
-        run: pip-audit --skip-editable
+        run: pip-audit --skip-editable --ignore-vuln CVE-2026-137940  # Temporary ignore: pillow 13.0.0 has no upstream fix yet; re-check next release
 
   kotlin-test:
     runs-on: ubuntu-latest
