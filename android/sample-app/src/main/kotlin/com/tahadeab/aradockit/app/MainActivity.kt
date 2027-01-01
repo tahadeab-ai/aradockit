@@ -59,6 +59,7 @@ import androidx.exifinterface.media.ExifInterface
 import com.tahadeab.aradockit.ExtractionResult
 import com.tahadeab.aradockit.app.data.AppReleaseInfo
 import com.tahadeab.aradockit.app.data.AppUpdateChecker
+import com.tahadeab.aradockit.app.data.ExtractionInputOwner
 import com.tahadeab.aradockit.app.data.HistoryEntry
 import com.tahadeab.aradockit.app.data.HistoryRepository
 import com.tahadeab.aradockit.app.data.InferenceMode
@@ -69,6 +70,7 @@ import com.tahadeab.aradockit.app.ui.ExtractScreen
 import com.tahadeab.aradockit.app.ui.HistoryScreen
 import com.tahadeab.aradockit.app.ui.ModelsScreen
 import com.tahadeab.aradockit.app.ui.theme.AraDocKitTheme
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
@@ -105,6 +107,7 @@ class MainActivity : AppCompatActivity() {
                 var result by remember { mutableStateOf<ExtractionResult?>(null) }
                 var errorMessage by remember { mutableStateOf<String?>(null) }
                 var pendingCameraFile by remember { mutableStateOf<File?>(null) }
+                val inputOwner = remember { ExtractionInputOwner() }
                 var historyEntries by remember { mutableStateOf<List<HistoryEntry>>(historyRepo.listAll()) }
                 val availableRamGb = remember { OnDeviceLlamaRunner.getAvailableRamGb(this@MainActivity) }
 
@@ -120,32 +123,69 @@ class MainActivity : AppCompatActivity() {
                     availableUpdate = updateChecker.checkForUpdate(BuildConfig.VERSION_NAME)
                 }
 
-                fun runExtraction(imageBytes: ByteArray) {
-                    if (isLoading) return
-                    isLoading = true
-                    errorMessage = null
+                fun clearExtractionView() {
+                    // View state only: never delete or change persisted history.
+                    previewBitmap = null
                     result = null
-                    val requestedMode = mode
-                    val requestedUrl = lanUrl
+                    errorMessage = null
+                }
+
+                fun beginInput(kind: ExtractionInputOwner.Kind): ExtractionInputOwner.Request? {
+                    val request = inputOwner.begin(kind, mode, lanUrl) ?: return null
+                    clearExtractionView()
+                    isLoading = true
+                    return request
+                }
+
+                fun finishInput(request: ExtractionInputOwner.Request) {
+                    if (!inputOwner.finish(request)) return
+                    pendingCameraFile = null
+                    isLoading = false
+                }
+
+                suspend fun runExtraction(request: ExtractionInputOwner.Request, imageBytes: ByteArray) {
+                    if (!inputOwner.beginInference(request)) return
+                    val res = if (request.mode == InferenceMode.OFFLINE) {
+                        runInterruptible(Dispatchers.IO) {
+                            inferenceRouter.run(mode = request.mode, imageBytes = imageBytes, lanServerUrl = request.lanUrl)
+                        }
+                    } else {
+                        withContext(Dispatchers.IO) {
+                            inferenceRouter.run(mode = request.mode, imageBytes = imageBytes, lanServerUrl = request.lanUrl)
+                        }
+                    }
+                    res.onSuccess { extraction ->
+                        withContext(Dispatchers.IO) {
+                            historyRepo.save(extraction, imageBytes = if (request.kind == ExtractionInputOwner.Kind.DEMO) null else imageBytes)
+                        }
+                        historyEntries = historyRepo.listAll()
+                        result = extraction
+                    }
+                    res.onFailure { errorMessage = it.message ?: getString(R.string.generic_error, "extraction") }
+                }
+
+                fun decodeAndExtract(
+                    request: ExtractionInputOwner.Request,
+                    decodeError: String,
+                    decode: () -> Pair<Bitmap, ByteArray>?,
+                ) {
                     scope.launch {
-                        val res = if (requestedMode == InferenceMode.OFFLINE) {
-                            runInterruptible(Dispatchers.IO) {
-                                inferenceRouter.run(mode = requestedMode, imageBytes = imageBytes, lanServerUrl = requestedUrl)
+                        try {
+                            val decoded = withContext(Dispatchers.IO) { decode() }
+                            if (decoded == null) {
+                                errorMessage = getString(R.string.generic_error, decodeError)
+                            } else if (inputOwner.decoded(request)) {
+                                val (bmp, bytes) = decoded
+                                previewBitmap = bmp
+                                runExtraction(request, bytes)
                             }
-                        } else {
-                            withContext(Dispatchers.IO) {
-                                inferenceRouter.run(mode = requestedMode, imageBytes = imageBytes, lanServerUrl = requestedUrl)
-                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            errorMessage = getString(R.string.generic_error, e.message ?: decodeError)
+                        } finally {
+                            finishInput(request)
                         }
-                        isLoading = false
-                        res.onSuccess { extraction ->
-                            result = extraction
-                            withContext(Dispatchers.IO) {
-                                historyRepo.save(extraction, imageBytes = if (imageBytes.size > 16) imageBytes else null)
-                            }
-                            historyEntries = historyRepo.listAll()
-                        }
-                        res.onFailure { errorMessage = it.message }
                     }
                 }
 
@@ -188,27 +228,25 @@ class MainActivity : AppCompatActivity() {
                 val takePictureLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.TakePicture(),
                 ) { success ->
+                    val request = inputOwner.current(ExtractionInputOwner.Phase.CAMERA_RESULT)
+                        ?: return@rememberLauncherForActivityResult
                     val file = pendingCameraFile
-                    if (success && file != null && file.isFile) {
-                        scope.launch {
-                            val decoded = withContext(Dispatchers.IO) {
-                                decodeSafeUprightBitmap(file)
-                            }
-                            if (decoded != null) {
-                                val (bmp, bytes) = decoded
-                                previewBitmap = bmp
-                                runExtraction(bytes)
-                            } else {
-                                errorMessage = getString(R.string.generic_error, "decode image")
-                            }
-                        }
+                    pendingCameraFile = null
+                    if (!success) {
+                        finishInput(request)
+                    } else if (file == null || !file.isFile) {
+                        errorMessage = getString(R.string.generic_error, "decode image")
+                        finishInput(request)
+                    } else if (inputOwner.cameraImageReturned(request)) {
+                        decodeAndExtract(request, "decode image") { decodeSafeUprightBitmap(file) }
                     }
                 }
 
-                fun launchCameraSafely() {
+                fun launchCameraSafely(request: ExtractionInputOwner.Request) {
+                    if (!inputOwner.cameraPermissionGranted(request)) return
                     try {
                         val cameraDir = File(cacheDir, "camera").apply { mkdirs() }
-                        val photoFile = File(cameraDir, "capture_${System.currentTimeMillis()}.jpg")
+                        val photoFile = File.createTempFile("capture_", ".jpg", cameraDir)
                         pendingCameraFile = photoFile
                         val uri = FileProvider.getUriForFile(
                             this@MainActivity,
@@ -218,39 +256,32 @@ class MainActivity : AppCompatActivity() {
                         takePictureLauncher.launch(uri)
                     } catch (e: Exception) {
                         errorMessage = getString(R.string.generic_error, e.message ?: "camera")
+                        finishInput(request)
                     }
                 }
 
                 val cameraPermissionLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.RequestPermission(),
                 ) { granted ->
+                    val request = inputOwner.current(ExtractionInputOwner.Phase.PERMISSION)
+                        ?: return@rememberLauncherForActivityResult
                     if (granted) {
-                        launchCameraSafely()
+                        launchCameraSafely(request)
                     } else {
                         errorMessage = getString(R.string.camera_permission_denied)
+                        finishInput(request)
                     }
                 }
 
                 val galleryLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.GetContent(),
                 ) { uri: Uri? ->
-                    if (uri != null) {
-                        scope.launch {
-                            val decoded = withContext(Dispatchers.IO) {
-                                try {
-                                    decodeSafeFromUri(uri)
-                                } catch (_: Exception) {
-                                    null
-                                }
-                            }
-                            if (decoded != null) {
-                                val (bmp, bytes) = decoded
-                                previewBitmap = bmp
-                                runExtraction(bytes)
-                            } else {
-                                errorMessage = getString(R.string.generic_error, "open image")
-                            }
-                        }
+                    val request = inputOwner.current(ExtractionInputOwner.Phase.GALLERY_RESULT)
+                        ?: return@rememberLauncherForActivityResult
+                    if (uri == null) {
+                        finishInput(request)
+                    } else if (inputOwner.galleryImageReturned(request)) {
+                        decodeAndExtract(request, "open image") { decodeSafeFromUri(uri) }
                     }
                 }
 
@@ -282,7 +313,9 @@ class MainActivity : AppCompatActivity() {
                             },
                             actions = {
                                 TextButton(
+                                    enabled = !isLoading,
                                     onClick = {
+                                        if (inputOwner.isBusy) return@TextButton
                                         val current = AppCompatDelegate.getApplicationLocales().toLanguageTags()
                                         val next = if (current.startsWith("ar")) "en" else "ar"
                                         AppCompatDelegate.setApplicationLocales(
@@ -324,9 +357,14 @@ class MainActivity : AppCompatActivity() {
                         when (tab) {
                             0 -> ExtractScreen(
                                 mode = mode,
-                                onModeChange = { mode = it },
+                                onModeChange = { requested ->
+                                    inputOwner.selectMode(mode, requested) { accepted ->
+                                        clearExtractionView()
+                                        mode = accepted
+                                    }
+                                },
                                 lanUrl = lanUrl,
-                                onLanUrlChange = { lanUrl = it },
+                                onLanUrlChange = { if (!inputOwner.isBusy) lanUrl = it },
                                 engineAvailable = onDeviceRunner.isEngineAvailable(),
                                 availableRamGb = availableRamGb,
                                 previewBitmap = previewBitmap,
@@ -334,30 +372,59 @@ class MainActivity : AppCompatActivity() {
                                 result = result,
                                 errorMessage = errorMessage,
                                 onCaptureCamera = {
-                                    val granted = ContextCompat.checkSelfPermission(
-                                        this@MainActivity,
-                                        Manifest.permission.CAMERA,
-                                    ) == PackageManager.PERMISSION_GRANTED
-                                    if (granted) {
-                                        launchCameraSafely()
-                                    } else {
-                                        cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                                    if (mode == InferenceMode.OFFLINE && !onDeviceRunner.isEngineAvailable())
+                                        return@ExtractScreen
+                                    val request = beginInput(ExtractionInputOwner.Kind.CAMERA)
+                                        ?: return@ExtractScreen
+                                    try {
+                                        val granted = ContextCompat.checkSelfPermission(
+                                            this@MainActivity,
+                                            Manifest.permission.CAMERA,
+                                        ) == PackageManager.PERMISSION_GRANTED
+                                        if (granted) {
+                                            launchCameraSafely(request)
+                                        } else {
+                                            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                                        }
+                                    } catch (e: Exception) {
+                                        errorMessage = getString(R.string.generic_error, e.message ?: "camera")
+                                        finishInput(request)
                                     }
                                 },
                                 onPickGallery = {
+                                    if (mode == InferenceMode.OFFLINE && !onDeviceRunner.isEngineAvailable())
+                                        return@ExtractScreen
+                                    val request = beginInput(ExtractionInputOwner.Kind.GALLERY)
+                                        ?: return@ExtractScreen
                                     try {
                                         galleryLauncher.launch("image/*")
                                     } catch (e: Exception) {
                                         errorMessage = getString(R.string.generic_error, e.message ?: "gallery")
+                                        finishInput(request)
                                     }
                                 },
                                 onRotateImage = {
+                                    if (inputOwner.isBusy) return@ExtractScreen
                                     val current = previewBitmap ?: return@ExtractScreen
                                     val matrix = Matrix().apply { postRotate(90f) }
                                     val rotated = Bitmap.createBitmap(current, 0, 0, current.width, current.height, matrix, true)
                                     previewBitmap = rotated
                                 },
-                                onRunDemo = { runExtraction(byteArrayOf(1, 2, 3)) },
+                                onRunDemo = {
+                                    val request = beginInput(ExtractionInputOwner.Kind.DEMO)
+                                        ?: return@ExtractScreen
+                                    scope.launch {
+                                        try {
+                                            runExtraction(request, byteArrayOf(1, 2, 3))
+                                        } catch (e: CancellationException) {
+                                            throw e
+                                        } catch (e: Exception) {
+                                            errorMessage = getString(R.string.generic_error, e.message ?: "extraction")
+                                        } finally {
+                                            finishInput(request)
+                                        }
+                                    }
+                                },
                             )
                             1 -> HistoryScreen(
                                 entries = historyEntries,
