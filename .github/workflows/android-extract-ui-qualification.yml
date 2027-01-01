@@ -1,0 +1,129 @@
+name: AraDocKit Extract presentation JVM qualification
+on:
+  push:
+    branches: ['qual/android-extract-ui-a46cfafb-v1']
+    paths: ['.github/workflows/android-extract-ui-qualification.yml']
+permissions:
+  contents: read
+jobs:
+  qualify:
+    if: github.run_attempt == '1' && github.event_name == 'push' && github.event.before == '0000000000000000000000000000000000000000' && github.event.created == true && github.event.deleted == false && github.repository == 'tahadeab-ai/aradockit' && github.ref == 'refs/heads/qual/android-extract-ui-a46cfafb-v1' && github.event.sender.login == github.repository_owner && github.event.sender.id == 298242713
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: aradockit-extract-ui-a46cfafb-v1
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify exact source and no model inputs
+        id: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -B -I - <<'PY'
+          import json,os,subprocess,stat
+          from pathlib import Path
+          def need(ok):
+              if not ok: raise ValueError("Exact Extract UI source HOLD")
+          def git(*args):
+              return subprocess.check_output(["git",*args],text=True).strip()
+          base="a46cfafb86ba64e0e3d06a0e63739f602dd377ea"
+          path=".github/workflows/android-extract-ui-qualification.yml"
+          branch="refs/heads/qual/android-extract-ui-a46cfafb-v1"
+          head=git("rev-parse","HEAD")
+          need(head==os.environ["GITHUB_SHA"] and git("rev-list","--parents","-n","1","HEAD")==f"{head} {base}")
+          event=json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
+          need(event.get("before")=="0"*40 and event.get("after")==head and event.get("ref")==branch and
+               event.get("created") is True and event.get("deleted") is False and
+               event.get("sender",{}).get("login")=="tahadeab-ai" and event.get("sender",{}).get("id")==298242713)
+          need(os.environ["GITHUB_REF"]==branch and os.environ["GITHUB_EVENT_NAME"]=="push" and
+               os.environ["GITHUB_RUN_ATTEMPT"]=="1" and os.environ["GITHUB_REPOSITORY"]=="tahadeab-ai/aradockit" and
+               os.environ["GITHUB_WORKFLOW_SHA"]==head and
+               os.environ["GITHUB_WORKFLOW_REF"]==f"tahadeab-ai/aradockit/{path}@{branch}")
+          allowed={"android/sample-app/src/main/kotlin/com/tahadeab/aradockit/app/ui/ExtractScreen.kt":"M","android/sample-app/src/main/kotlin/com/tahadeab/aradockit/app/ui/ExtractionUiPolicy.kt":"A","android/sample-app/src/test/kotlin/com/tahadeab/aradockit/app/ui/ExtractionUiPolicyTest.kt":"A","android/sample-app/src/main/res/values/strings.xml":"M","android/sample-app/src/main/res/values-ar/strings.xml":"M","docs/EXTRACT_UI_CONTRACT.md":"A",".github/workflows/android-extract-ui-qualification.yml":"A"}
+          preimages={"android/sample-app/src/main/kotlin/com/tahadeab/aradockit/app/ui/ExtractScreen.kt":"92975453b2b8c4440a215cedd9cf11aa1f335b7f","android/sample-app/src/main/res/values/strings.xml":"d7c4d35176485486fcd7f2effda4fe2dc85d2b43","android/sample-app/src/main/res/values-ar/strings.xml":"ed41d26bbf68979fe6c548af9e529e7eeda8796f"}
+          postimages={"android/sample-app/src/main/kotlin/com/tahadeab/aradockit/app/ui/ExtractScreen.kt":"a36cbdb5a28159b08d8642d4a67327cb31aadda0","android/sample-app/src/main/kotlin/com/tahadeab/aradockit/app/ui/ExtractionUiPolicy.kt":"7accf0b3c448d8a3e1de2458151ae433fcda55aa","android/sample-app/src/test/kotlin/com/tahadeab/aradockit/app/ui/ExtractionUiPolicyTest.kt":"b57c707335a9160c86ffd4a5cfb45368a8374e2b","android/sample-app/src/main/res/values/strings.xml":"6cfeb1cf4ec6ceab45fb3222db5ffcba4b6399bd","android/sample-app/src/main/res/values-ar/strings.xml":"fe4402a4a6e1071c4693d9946e421c908086687a","docs/EXTRACT_UI_CONTRACT.md":"7751dc64958412bea41a37abbfec9b74fa2057b9"}
+          pins={".github/workflows/android-apk.yml":"68ff5827eef587ad5089a667880299e70d29486d",".github/workflows/ci.yml":"ea3dab3acda82fce14c56def35515aacc0e41cef","android/build.gradle.kts":"acdf244f14d0132c73f37303a1f927c31ae2be72","android/settings.gradle.kts":"d43808841d9f85cae3b84fc5e4a1543cd512f508","android/gradle.properties":"97f494ecc3128dddf56c35511d9e3cecbfea8931","android/sample-app/build.gradle.kts":"1feb4b2822c431f3aa7eecbc7d962b8ff91d64ed","android/aradockit-core/build.gradle.kts":"69eb416aebe623cc691f9fc102e1d3aa9e173de9","android/sample-app/src/main/kotlin/com/tahadeab/aradockit/app/MainActivity.kt":"45a322e46cb36b0ba7874ec650cc7f3592e56f6b","android/sample-app/src/main/kotlin/com/tahadeab/aradockit/app/data/InferenceRouter.kt":"e0ea4e961ea7b39a1cf1a402f0721570819354c3","android/sample-app/src/main/kotlin/com/tahadeab/aradockit/app/data/OnDeviceLlamaRunner.kt":"b7411206e8e17abb2f295f08ed4bb74e970e694d","android/sample-app/src/main/kotlin/com/tahadeab/aradockit/app/data/ModelDownloadManager.kt":"b06c814a576c99365f9952e8fd9f6d08a0bc45dc","android/sample-app/src/main/kotlin/com/tahadeab/aradockit/app/data/HistoryRepository.kt":"34f171afa32329d33bb764641642f68fb2898d91","android/aradockit-core/src/main/kotlin/com/tahadeab/aradockit/InferenceBackend.kt":"082dd723add8f967037670c163a4c272dac37bc6","android/aradockit-core/src/main/kotlin/com/tahadeab/aradockit/AraDocSchema.kt":"e56f00db3e7f54323d1aecacf7bbe784de006a12",".github/workflows/publish-pypi.yml":"20245efdc49a72c4e29657c0c3cd2b5dc547db96","android/sample-app/src/main/AndroidManifest.xml":"3b161d9f4ffc8f5fedeefaef2613366d7d62b57b"}
+          need(sorted(git("diff","--name-status","--no-renames",base,"HEAD").splitlines())==
+               sorted(f"{status}\t{name}" for name,status in allowed.items()))
+          need(len(pins)==16 and len(postimages)==6 and len(preimages)==3 and len(allowed)==7)
+          for name,sha in preimages.items():
+              need(git("rev-parse",base+":"+name)==sha)
+          for name,status in allowed.items():
+              if status=="A": need(not git("ls-tree",base,name))
+          for name,sha in {**pins,**postimages}.items():
+              item=Path(name)
+              need(stat.S_ISREG(item.lstat().st_mode))
+              need(git("rev-parse","HEAD:"+name)==sha and git("hash-object","--no-filters",name)==sha)
+              if name in pins: need(git("rev-parse",base+":"+name)==sha)
+          need(stat.S_ISREG(Path(path).lstat().st_mode) and
+               git("hash-object","--no-filters",path)==git("rev-parse","HEAD:"+path))
+          need(not git("status","--porcelain"))
+          tracked=git("ls-files").splitlines()
+          need(not any(name.lower().endswith((".gguf",".apk",".onnx",".tflite",".safetensors",".so")) or "/jnilibs/" in name.lower() for name in tracked))
+          print("ARADOCKIT_EXTRACT_UI_SOURCE_PASS pins=16 sources=6 delta=7")
+          PY
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
+        with:
+          gradle-version: '8.10.2'
+          cache-disabled: true
+      - name: Compile debug sources and run only ten Extract presentation JVM tests
+        shell: bash
+        working-directory: android
+        run: |
+          set -euo pipefail
+          for name in KEYSTORE_PATH KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD ARADOCKIT_KEYSTORE_B64; do
+            test -z "${!name:-}"
+          done
+          test ! -e sample-app/build
+          test ! -e sample-app/src/main/jniLibs
+          umask 077
+          timeout --signal=TERM --kill-after=30s 660s gradle :sample-app:testDebugUnitTest --tests 'com.tahadeab.aradockit.app.ui.ExtractionUiPolicyTest' --no-daemon --no-build-cache --rerun-tasks
+          python -B -I - <<'PY'
+          import stat,xml.etree.ElementTree as ET
+          from pathlib import Path
+          def need(ok):
+              if not ok: raise ValueError("Extract presentation JVM receipt HOLD")
+          klass="com.tahadeab.aradockit.app.ui.ExtractionUiPolicyTest"
+          expected=set(["demoOnlyOffersSyntheticSampleAndHidesRealPreview","lanInputDoesNotRequireAnOfflineEngine","absentOfflineEngineDisablesKnownUnavailableCapture","detectedEngineOnlyAllowsNormalBackendAdmission","loadingDisablesAllSubmissionAndModeControlsAndHidesOldResults","exactBackendIsRequiredForDisplayingCompletedResultInThisMode","mismatchedOrUnknownBackendIsNotMislabelledAsCurrentMode","errorAndMissingResultKeepResultAreaEmpty","ramEstimateNeverTreatsUnknownAsReadyOrLow","invalidConfidenceDoesNotBecomeAZeroOrHundredPercentClaim"])
+          directory=Path("sample-app/build/test-results/testDebugUnitTest")
+          path=directory/("TEST-"+klass+".xml")
+          need(directory.is_dir() and not directory.is_symlink() and sorted(directory.glob("TEST-*.xml"))==[path])
+          st=path.lstat()
+          need(stat.S_ISREG(st.st_mode) and 0<st.st_size<=262144)
+          root=ET.fromstring(path.read_bytes())
+          need(root.tag=="testsuite" and root.attrib.get("name")==klass and root.attrib.get("tests")==str(len(expected)) and
+               root.attrib.get("failures")=="0" and root.attrib.get("errors")=="0" and root.attrib.get("skipped")=="0")
+          cases=root.findall("testcase")
+          need(len(cases)==len(expected) and {case.attrib.get("name") for case in cases}==expected and
+               all(case.attrib.get("classname")==klass and not list(case) for case in cases))
+          for name in sorted(expected): print("ARADOCKIT_EXTRACT_UI_TEST_PASS "+name)
+          print("ARADOCKIT_EXTRACT_UI_TEST_RECEIPT cases="+str(len(expected)))
+          PY
+          test ! -e sample-app/build/outputs/apk
+          test ! -e sample-app/src/main/jniLibs
+      - name: Verify no source changes, APK, model or native runtime
+        if: always() && steps.source.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --exit-code
+          git diff --cached --exit-code
+          test -z "$(git status --porcelain --untracked-files=no)"
+          test ! -e android/sample-app/build/outputs/apk
+          test ! -e android/sample-app/src/main/jniLibs
+          python -B -I - <<'PY'
+          from pathlib import Path
+          forbidden={".apk",".gguf",".onnx",".tflite",".safetensors",".so"}
+          if any(p.suffix.lower() in forbidden for p in Path("android").rglob("*") if p.is_file()):
+              raise RuntimeError("Unexpected model, native or APK file HOLD")
+          PY
+          echo ARADOCKIT_EXTRACT_UI_NO_APK_MODEL_DEVICE_OR_SECRET
