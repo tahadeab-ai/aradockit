@@ -9,7 +9,6 @@ import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,10 +17,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -44,9 +46,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -65,14 +66,7 @@ import com.tahadeab.aradockit.app.R
 import com.tahadeab.aradockit.app.data.HistoryRepository
 import com.tahadeab.aradockit.app.data.InferenceMode
 import com.tahadeab.aradockit.app.data.OnDeviceLlamaRunner
-import com.tahadeab.aradockit.app.ui.theme.AmberContainerDark
-import com.tahadeab.aradockit.app.ui.theme.AmberContainerLight
-import com.tahadeab.aradockit.app.ui.theme.AmberWarning
-import com.tahadeab.aradockit.app.ui.theme.EmeraldContainerDark
-import com.tahadeab.aradockit.app.ui.theme.EmeraldContainerLight
-import com.tahadeab.aradockit.app.ui.theme.EmeraldSuccess
 import org.json.JSONObject
-import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -93,6 +87,14 @@ fun ExtractScreen(
     onRunDemo: () -> Unit,
 ) {
     val context = LocalContext.current
+    val policy = extractionUiPolicy(
+        mode = mode,
+        isLoading = isLoading,
+        engineAvailable = engineAvailable,
+        hasPreview = previewBitmap != null,
+        resultBackend = result?.backend,
+        hasError = errorMessage != null,
+    )
     val modes = listOf(
         InferenceMode.DEMO to R.string.mode_demo,
         InferenceMode.LOCAL_LAN to R.string.mode_lan,
@@ -106,14 +108,60 @@ fun ExtractScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        // Balanced full-width segmented mode selector
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            modes.forEachIndexed { index, (itemMode, labelRes) ->
-                SegmentedButton(
-                    selected = mode == itemMode,
-                    onClick = { onModeChange(itemMode) },
-                    shape = SegmentedButtonDefaults.itemShape(index = index, count = modes.size),
-                    label = { Text(stringResource(labelRes), maxLines = 1) },
+        // Wrapping text and full-height selectable rows remain readable on
+        // compact screens and at large Arabic/English font scales.
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+        ) {
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    stringResource(R.string.extract_mode_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Column(Modifier.selectableGroup()) {
+                    modes.forEach { (itemMode, labelRes) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .selectable(
+                                    selected = mode == itemMode,
+                                    enabled = policy.canChangeMode,
+                                    role = Role.RadioButton,
+                                    onClick = { onModeChange(itemMode) },
+                                )
+                                .padding(horizontal = 4.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            RadioButton(
+                                selected = mode == itemMode,
+                                onClick = null,
+                                enabled = policy.canChangeMode,
+                            )
+                            Text(
+                                stringResource(labelRes),
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        }
+                    }
+                }
+                Text(
+                    stringResource(
+                        when (mode) {
+                            InferenceMode.DEMO -> R.string.extract_demo_notice
+                            InferenceMode.LOCAL_LAN -> R.string.extract_lan_notice
+                            InferenceMode.OFFLINE -> R.string.extract_offline_notice
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
@@ -122,6 +170,7 @@ fun ExtractScreen(
             OutlinedTextField(
                 value = lanUrl,
                 onValueChange = onLanUrlChange,
+                enabled = policy.canEditLanUrl,
                 label = { Text(stringResource(R.string.lan_url_label)) },
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
@@ -130,41 +179,50 @@ fun ExtractScreen(
         }
 
         if (mode == InferenceMode.OFFLINE) {
-            if (engineAvailable) {
-                val lowRam = availableRamGb > 0.0 && availableRamGb < OnDeviceLlamaRunner.MIN_RECOMMENDED_RAM_GB
-                Card(
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (lowRam) AmberContainerLight else EmeraldContainerLight,
-                    ),
-                ) {
-                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = "${stringResource(R.string.engine_ready_chip)} · ${stringResource(R.string.engine_ram_status, availableRamGb)}",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (lowRam) AmberWarning else EmeraldSuccess,
-                        )
-                        if (lowRam) {
-                            Text(
-                                text = stringResource(R.string.engine_low_ram_warning),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = AmberWarning,
-                            )
-                        }
-                    }
-                }
-            } else {
-                Card(
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+            val ram = classifyRamEstimate(availableRamGb, OnDeviceLlamaRunner.MIN_RECOMMENDED_RAM_GB)
+            val warning = ram == RamEstimate.LOW
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = if (warning) MaterialTheme.colorScheme.tertiaryContainer
+                        else MaterialTheme.colorScheme.secondaryContainer,
+                ),
+            ) {
+                val contentColor = if (warning) MaterialTheme.colorScheme.onTertiaryContainer
+                    else MaterialTheme.colorScheme.onSecondaryContainer
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
-                        text = stringResource(R.string.offline_engine_notice),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.padding(12.dp),
+                        text = stringResource(
+                            if (engineAvailable) R.string.engine_detected_chip else R.string.offline_engine_notice,
+                        ),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = contentColor,
                     )
+                    Text(
+                        text = if (ram == RamEstimate.UNKNOWN) stringResource(R.string.engine_ram_unknown)
+                            else stringResource(R.string.engine_ram_status, availableRamGb),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = contentColor,
+                    )
+                    if (engineAvailable) {
+                        Text(
+                            text = stringResource(R.string.engine_detection_limit),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = contentColor,
+                        )
+                    }
+                    if (warning) {
+                        Text(
+                            text = stringResource(R.string.engine_low_ram_warning),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = contentColor,
+                        )
+                    }
                 }
             }
         }
@@ -181,11 +239,11 @@ fun ExtractScreen(
                 ),
             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
         ) {
-            if (previewBitmap != null) {
+            if (policy.showPreview && previewBitmap != null) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Image(
                         bitmap = previewBitmap.asImageBitmap(),
-                        contentDescription = null,
+                        contentDescription = stringResource(R.string.extract_preview_description),
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -193,14 +251,21 @@ fun ExtractScreen(
                             .padding(8.dp)
                             .clip(RoundedCornerShape(12.dp)),
                     )
+                    Text(
+                        text = stringResource(R.string.extract_preview_notice),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    )
                     OutlinedButton(
                         onClick = onRotateImage,
+                        enabled = policy.canRotatePreview,
                         shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.padding(bottom = 10.dp),
+                        modifier = Modifier.padding(bottom = 10.dp).heightIn(min = 48.dp),
                     ) {
                         Icon(Icons.Rounded.RotateRight, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(stringResource(R.string.btn_rotate))
+                        Text(stringResource(R.string.btn_rotate_preview_only))
                     }
                 }
             } else {
@@ -226,21 +291,29 @@ fun ExtractScreen(
                         )
                     }
                     Text(
-                        text = stringResource(R.string.scan_hero_title),
+                        text = stringResource(
+                            if (policy.showDemoAction) R.string.extract_demo_hero_title
+                            else R.string.extract_real_hero_title,
+                        ),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        text = stringResource(R.string.scan_hero_subtitle),
+                        text = stringResource(
+                            if (policy.showDemoAction) R.string.extract_demo_hero_subtitle
+                            else R.string.extract_real_hero_subtitle,
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                     )
-                    if (mode == InferenceMode.DEMO) {
+                    if (policy.showDemoAction) {
                         Spacer(modifier = Modifier.height(2.dp))
                         OutlinedButton(
                             onClick = onRunDemo,
+                            enabled = policy.canRunDemo,
                             shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         ) {
                             Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
@@ -251,32 +324,33 @@ fun ExtractScreen(
             }
         }
 
-        // Balanced 52.dp Action Buttons
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Button(
-                onClick = onCaptureCamera,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .height(52.dp),
+        // Demo never accepts a real document: the mock ignores image bytes.
+        // Full-width wrapping controls avoid clipping at large font sizes.
+        if (policy.showRealInput) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Icon(Icons.Rounded.CameraAlt, contentDescription = null, modifier = Modifier.size(20.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(stringResource(R.string.btn_camera))
-            }
-            OutlinedButton(
-                onClick = onPickGallery,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .height(52.dp),
-            ) {
-                Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(20.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(stringResource(R.string.btn_gallery))
+                Button(
+                    onClick = onCaptureCamera,
+                    enabled = policy.canCapture,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                ) {
+                    Icon(Icons.Rounded.CameraAlt, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(R.string.btn_camera))
+                }
+                OutlinedButton(
+                    onClick = onPickGallery,
+                    enabled = policy.canCapture,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                ) {
+                    Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(R.string.btn_gallery))
+                }
             }
         }
 
@@ -311,19 +385,27 @@ fun ExtractScreen(
             }
         }
 
-        if (result != null) {
+        if (result != null && policy.showResult) {
             ResultCard(result = result, context = context)
+        } else if (policy.resultFromAnotherMode) {
+            Text(
+                stringResource(R.string.extract_other_mode_result),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
 
 @Composable
 private fun ResultCard(result: ExtractionResult, context: Context) {
-    val isDark = isSystemInDarkTheme()
-    val pct = (result.confidence * 100.0).toInt()
-    val prettyJson = buildPrettyJson(result)
-    val emeraldBg = if (isDark) EmeraldContainerDark else EmeraldContainerLight
-    val amberBg = if (isDark) AmberContainerDark else AmberContainerLight
+    val pct = displayConfidencePercent(result.confidence)
+    val prettyJson = runCatching { buildPrettyJson(result) }.getOrNull()
+    val exportAvailable = prettyJson != null && pct != null
+    val neutralBg = MaterialTheme.colorScheme.secondaryContainer
+    val neutralFg = MaterialTheme.colorScheme.onSecondaryContainer
+    val cautionBg = MaterialTheme.colorScheme.tertiaryContainer
+    val cautionFg = MaterialTheme.colorScheme.onTertiaryContainer
 
     Card(
         shape = RoundedCornerShape(16.dp),
@@ -334,34 +416,54 @@ private fun ResultCard(result: ExtractionResult, context: Context) {
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            // Confidence summary header
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+            Text(
+                text = stringResource(R.string.extract_last_result_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = stringResource(
+                    if (result.backend == "mock") R.string.extract_synthetic_result
+                    else R.string.extract_real_result_notice,
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            // Keep the confidence and backend metadata on separate lines so
+            // neither is squeezed out in Arabic or large-font layouts.
+            Surface(
+                color = if (result.abstain) cautionBg else neutralBg,
+                shape = RoundedCornerShape(12.dp),
             ) {
-                Surface(
-                    color = if (result.abstain) amberBg else emeraldBg,
-                    shape = RoundedCornerShape(999.dp),
-                ) {
-                    Text(
-                        text = "${stringResource(R.string.confidence_label)} $pct%",
-                        color = if (result.abstain) AmberWarning else EmeraldSuccess,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    )
-                }
                 Text(
-                    text = String.format(Locale.US, "%s · %s · %.0f ms", result.modelVersion, result.backend, result.latencyMs),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = if (pct == null) stringResource(R.string.extract_confidence_unknown)
+                        else stringResource(R.string.extract_confidence_percent, pct),
+                    color = if (result.abstain) cautionFg else neutralFg,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                 )
             }
+            val latencyText = if (result.latencyMs.isFinite() && result.latencyMs >= 0.0)
+                stringResource(R.string.extract_result_latency, result.latencyMs)
+            else stringResource(R.string.extract_latency_unknown)
+            Text(
+                text = stringResource(R.string.extract_result_metadata, result.modelVersion, result.backend, latencyText),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            Text(
+                text = stringResource(
+                    if (result.schemaValid) R.string.extract_schema_valid else R.string.extract_schema_invalid,
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
 
             if (result.abstain) {
                 Surface(
-                    color = amberBg,
+                    color = cautionBg,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -373,12 +475,12 @@ private fun ResultCard(result: ExtractionResult, context: Context) {
                         Icon(
                             Icons.Rounded.WarningAmber,
                             contentDescription = null,
-                            tint = AmberWarning,
+                            tint = cautionFg,
                             modifier = Modifier.size(18.dp),
                         )
                         Text(
                             text = stringResource(R.string.abstained_banner),
-                            color = AmberWarning,
+                            color = cautionFg,
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.Medium,
                         )
@@ -392,6 +494,7 @@ private fun ResultCard(result: ExtractionResult, context: Context) {
             result.fieldConfidence.forEach { (field, score) ->
                 val value = result.json[field]
                 val isAbstained = field in result.abstainedFields || value == null
+                val fieldPct = displayConfidencePercent(score)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -407,16 +510,18 @@ private fun ResultCard(result: ExtractionResult, context: Context) {
                             text = if (isAbstained) stringResource(R.string.abstained_field) else value.toString(),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = if (isAbstained) FontWeight.Normal else FontWeight.Medium,
-                            color = if (isAbstained) AmberWarning else MaterialTheme.colorScheme.onSurface,
+                            color = if (isAbstained) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                         )
                     }
                     Surface(
-                        color = if (isAbstained) amberBg else emeraldBg,
+                        color = if (isAbstained) cautionBg else neutralBg,
                         shape = RoundedCornerShape(8.dp),
                     ) {
                         Text(
-                            text = if (isAbstained) "null" else "${(score * 100.0).toInt()}%",
-                            color = if (isAbstained) AmberWarning else EmeraldSuccess,
+                            text = if (isAbstained) stringResource(R.string.extract_abstain_badge)
+                                else if (fieldPct == null) stringResource(R.string.extract_field_confidence_unknown)
+                                else stringResource(R.string.extract_field_percent, fieldPct),
+                            color = if (isAbstained) cautionFg else neutralFg,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -426,15 +531,23 @@ private fun ResultCard(result: ExtractionResult, context: Context) {
             }
 
             Spacer(modifier = Modifier.height(4.dp))
-            Row(
+            if (!exportAvailable) {
+                Text(
+                    stringResource(R.string.extract_export_unavailable),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 OutlinedButton(
                     onClick = {
+                        val payload = prettyJson ?: return@OutlinedButton
                         try {
                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            cm.setPrimaryClip(ClipData.newPlainText("aradockit-json", prettyJson))
+                            cm.setPrimaryClip(ClipData.newPlainText("aradockit-json", payload))
                             Toast.makeText(context, context.getString(R.string.copied_toast), Toast.LENGTH_SHORT).show()
                         } catch (e: Exception) {
                             Toast.makeText(
@@ -444,8 +557,9 @@ private fun ResultCard(result: ExtractionResult, context: Context) {
                             ).show()
                         }
                     },
+                    enabled = exportAvailable,
                     shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 ) {
                     Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
@@ -453,10 +567,11 @@ private fun ResultCard(result: ExtractionResult, context: Context) {
                 }
                 Button(
                     onClick = {
+                        val payload = prettyJson ?: return@Button
                         try {
                             val share = Intent(Intent.ACTION_SEND).apply {
                                 type = "application/json"
-                                putExtra(Intent.EXTRA_TEXT, prettyJson)
+                                putExtra(Intent.EXTRA_TEXT, payload)
                             }
                             context.startActivity(Intent.createChooser(share, null))
                         } catch (e: Exception) {
@@ -467,8 +582,9 @@ private fun ResultCard(result: ExtractionResult, context: Context) {
                             ).show()
                         }
                     },
+                    enabled = exportAvailable,
                     shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 ) {
                     Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
@@ -491,7 +607,9 @@ private fun ResultCard(result: ExtractionResult, context: Context) {
                             ).show()
                         }
                     },
+                    enabled = exportAvailable,
                     shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 ) {
                     Icon(Icons.Rounded.TableChart, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(4.dp))
