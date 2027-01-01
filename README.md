@@ -27,6 +27,16 @@ Most OCR/VLM wrappers guess values on blurry, smudged, or occluded receipts. Ara
 
 ---
 
+## SDK Architecture
+
+```mermaid
+flowchart LR
+    Img["Document Image (Receipt / Scan)"] --> SDK["AraDocKit SDK (Pydantic v2 Schema)"]
+    SDK --> Backend["Local Backend (llama-server / Ollama / Mock)"]
+    Backend --> Cal["Calibrated Confidence & Abstention Gate"]
+    Cal --> Out["Validated 11-Field JSON + line_items"]
+```
+
 ## Python Quickstart
 
 ```python
@@ -193,7 +203,7 @@ println("confidence=${result.confidence}, abstain=${result.abstain}, currency=${
 
 ## Author & Citation
 
-**Taha Mohammed Mohammed Saleh Dhiab** — `tahadeab60@gmail.com`
+**Taha Mohammed Mohammed Saleh Dhiab** — `tahadeab60@gmail.com` · [GitHub](https://github.com/tahadeab-ai) · [Hugging Face](https://huggingface.co/tahadhiab) · [LinkedIn](https://www.linkedin.com/in/taha-dhiab)
 
 ```bibtex
 @misc{dhiab2026aradegdoc,
