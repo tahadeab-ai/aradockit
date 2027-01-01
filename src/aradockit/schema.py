@@ -13,7 +13,7 @@ CurrencyCode = Literal["SAR", "YER", "AED", "USD", "OTHER"]
 class LineItem(BaseModel):
     """Single line item extracted from a document."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
     description: str | None = None
     qty: float | None = None
@@ -24,7 +24,7 @@ class LineItem(BaseModel):
 class DocRecord(BaseModel):
     """Canonical 11-field + line_items extraction target from AraDegDoc-Bench v2.1.1."""
 
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
     doc_type: DocType | None = None
     vendor_or_org: str | None = None

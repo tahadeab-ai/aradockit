@@ -39,14 +39,42 @@ def strip_markdown_fences(raw_text: str) -> str:
     return match.group(1).strip() if match else raw_text.strip()
 
 
+def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Reject ambiguous duplicate keys at every nesting level."""
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate JSON object key")
+        result[key] = value
+    return result
+
+
+def _reject_constant(_token: str) -> None:
+    """Python's JSON decoder otherwise accepts NaN and Infinity extensions."""
+    raise ValueError("Non-finite JSON constant")
+
+
+def _finite_float(token: str) -> float:
+    """A valid JSON exponent may overflow the host float representation."""
+    value = float(token)
+    if not math.isfinite(value):
+        raise ValueError("Non-finite JSON number")
+    return value
+
+
 def parse_json_payload(raw_text: str) -> dict[str, Any] | None:
-    """Parse raw model output into a JSON object, or return None on failure."""
+    """Parse one unambiguous, finite JSON object, or return None on failure."""
     cleaned = strip_markdown_fences(raw_text)
     if not cleaned:
         return None
     try:
-        parsed = json.loads(cleaned)
-    except (json.JSONDecodeError, TypeError):
+        parsed = json.loads(
+            cleaned,
+            object_pairs_hook=_unique_object,
+            parse_constant=_reject_constant,
+            parse_float=_finite_float,
+        )
+    except (ValueError, TypeError, RecursionError):
         return None
     return parsed if isinstance(parsed, dict) else None
 
