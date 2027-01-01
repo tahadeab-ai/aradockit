@@ -71,6 +71,7 @@ import com.tahadeab.aradockit.app.ui.ModelsScreen
 import com.tahadeab.aradockit.app.ui.theme.AraDocKitTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -120,11 +121,21 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 fun runExtraction(imageBytes: ByteArray) {
+                    if (isLoading) return
                     isLoading = true
                     errorMessage = null
+                    result = null
+                    val requestedMode = mode
+                    val requestedUrl = lanUrl
                     scope.launch {
-                        val res = withContext(Dispatchers.IO) {
-                            inferenceRouter.run(mode = mode, imageBytes = imageBytes, lanServerUrl = lanUrl)
+                        val res = if (requestedMode == InferenceMode.OFFLINE) {
+                            runInterruptible(Dispatchers.IO) {
+                                inferenceRouter.run(mode = requestedMode, imageBytes = imageBytes, lanServerUrl = requestedUrl)
+                            }
+                        } else {
+                            withContext(Dispatchers.IO) {
+                                inferenceRouter.run(mode = requestedMode, imageBytes = imageBytes, lanServerUrl = requestedUrl)
+                            }
                         }
                         isLoading = false
                         res.onSuccess { extraction ->
