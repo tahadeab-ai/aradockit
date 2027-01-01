@@ -116,6 +116,8 @@ aradockit download --quant Q4_K_M --version v2.1.1
   aradockit extract receipt.png --backend ollama --url http://127.0.0.1:11434 --pretty
   ```
 
+Both built-in Python HTTP backends disable ambient proxy and environment certificate overrides on the default HTTPX transport. A caller-supplied transport controls its own routing and trust policy. Configure only a trusted local or LAN endpoint; HTTP on a LAN is not encrypted. When skipping preprocessing with llama-server, provide JPEG, PNG, or WebP bytes; the data URI follows the detected image header. Header identification is not full image-integrity validation.
+
 ---
 
 ## Upstream model benchmarks (AraDegDoc-Bench)

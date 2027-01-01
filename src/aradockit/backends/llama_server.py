@@ -3,15 +3,32 @@
 from __future__ import annotations
 
 import base64
+import io
 import time
 from typing import Any
 
 import httpx
+from PIL import Image
 
 from aradockit.backends.base import BackendResponse
 from aradockit.prompts import SYSTEM_PROMPT
 
 DEFAULT_LLAMA_SERVER_URL = "http://127.0.0.1:8080"
+_IMAGE_MEDIA_TYPES = {"JPEG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp"}
+
+
+def _image_media_type(image_bytes: bytes) -> str:
+    """Identify a supported image header, not full pixel or file integrity."""
+    try:
+        with Image.open(io.BytesIO(image_bytes), formats=tuple(_IMAGE_MEDIA_TYPES)) as image:
+            media_type = _IMAGE_MEDIA_TYPES.get(image.format or "")
+    except OSError as exc:
+        raise ValueError(
+            "llama-server requires a recognizable JPEG, PNG, or WebP image header."
+        ) from exc
+    if media_type is None:
+        raise ValueError("llama-server requires a recognizable JPEG, PNG, or WebP image header.")
+    return media_type
 
 
 class LlamaServerBackend:
@@ -36,8 +53,9 @@ class LlamaServerBackend:
         self._transport = transport
 
     def _build_payload(self, image_bytes: bytes, prompt: str) -> dict[str, Any]:
+        media_type = _image_media_type(image_bytes)
         encoded = base64.b64encode(image_bytes).decode("ascii")
-        data_uri = f"data:image/png;base64,{encoded}"
+        data_uri = f"data:{media_type};base64,{encoded}"
         return {
             "model": self.model,
             "temperature": 0.0,
@@ -59,7 +77,11 @@ class LlamaServerBackend:
         url = f"{self.base_url}/v1/chat/completions"
         payload = self._build_payload(image_bytes, prompt)
         start = time.perf_counter()
-        with httpx.Client(timeout=self.timeout, transport=self._transport) as client:
+        # Ignore ambient proxy configuration with the default HTTPX transport.
+        # A caller-supplied transport remains responsible for its own routing.
+        with httpx.Client(
+            timeout=self.timeout, transport=self._transport, trust_env=False
+        ) as client:
             response = client.post(url, json=payload)
             response.raise_for_status()
             body = response.json()

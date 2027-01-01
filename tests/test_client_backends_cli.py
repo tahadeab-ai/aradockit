@@ -2,16 +2,25 @@
 
 from __future__ import annotations
 
+import base64
+import io
 import json
 from pathlib import Path
 
 import httpx
+import pytest
 from PIL import Image
 
 from aradockit import extract
 from aradockit.backends import LlamaServerBackend, OllamaBackend
 from aradockit.cli import main as cli_main
 from aradockit.models import list_artifacts
+
+
+def _encoded_image(fmt: str = "PNG") -> bytes:
+    with io.BytesIO() as buf:
+        Image.new("RGB", (64, 64), color="white").save(buf, format=fmt)
+        return buf.getvalue()
 
 
 def _make_sample_image(path: Path) -> Path:
@@ -56,7 +65,7 @@ def test_llama_server_backend_payload_and_logprobs() -> None:
         base_url="http://127.0.0.1:8080",
         transport=httpx.MockTransport(handler),
     )
-    resp = backend.infer(b"fake-png", "extract please")
+    resp = backend.infer(_encoded_image(), "extract please")
     assert captured["url"] == "http://127.0.0.1:8080/v1/chat/completions"
     assert "messages" in captured["body"]
     assert resp.backend == "llama-server"
@@ -83,6 +92,108 @@ def test_ollama_backend_payload() -> None:
     assert captured["url"] == "http://127.0.0.1:11434/api/chat"
     assert resp.backend == "ollama"
     assert '"currency":"AED"' in resp.raw_text
+
+
+@pytest.mark.parametrize(
+    ("fmt", "media_type"), [("PNG", "image/png"), ("JPEG", "image/jpeg"), ("WEBP", "image/webp")]
+)
+def test_llama_server_image_uri_matches_original_encoding(fmt: str, media_type: str) -> None:
+    original = _encoded_image(fmt)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        uri = body["messages"][1]["content"][1]["image_url"]["url"]
+        prefix, encoded = uri.split(",", 1)
+        assert prefix == f"data:{media_type};base64"
+        assert base64.b64decode(encoded, validate=True) == original
+        return httpx.Response(200, json={"choices": []})
+
+    backend = LlamaServerBackend(transport=httpx.MockTransport(handler))
+    backend.infer(original, "extract")
+
+
+@pytest.mark.parametrize("preprocess", [True, False])
+def test_extract_llama_server_mime_matches_preprocessing(
+    tmp_path: Path, preprocess: bool
+) -> None:
+    image = _make_sample_image(tmp_path / "receipt.png")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        prefix, encoded = body["messages"][1]["content"][1]["image_url"]["url"].split(",", 1)
+        actual = base64.b64decode(encoded, validate=True)
+        with Image.open(io.BytesIO(actual)) as decoded:
+            assert decoded.format == ("JPEG" if preprocess else "PNG")
+        assert prefix == ("data:image/jpeg;base64" if preprocess else "data:image/png;base64")
+        return httpx.Response(200, json={"choices": []})
+
+    backend = LlamaServerBackend(transport=httpx.MockTransport(handler))
+    extract(image, backend=backend, preprocess=preprocess)
+
+
+def test_llama_server_rejects_invalid_image_without_dispatch() -> None:
+    def forbidden(_: httpx.Request) -> httpx.Response:
+        pytest.fail("Invalid image reached the transport")
+
+    backend = LlamaServerBackend(transport=httpx.MockTransport(forbidden))
+    with pytest.raises(ValueError, match="JPEG, PNG, or WebP"):
+        backend.infer(b"not-an-image", "extract")
+
+
+@pytest.mark.parametrize("explicit_transport", [True, False])
+@pytest.mark.parametrize(
+    ("backend_cls", "base_url", "route", "response"),
+    [
+        (
+            LlamaServerBackend,
+            "http://192.168.1.100:8080",
+            "/v1/chat/completions",
+            {"choices": []},
+        ),
+        (
+            OllamaBackend,
+            "http://127.0.0.1:11434",
+            "/api/chat",
+            {"message": {}},
+        ),
+    ],
+)
+def test_explicit_backend_never_trusts_ambient_proxy(
+    monkeypatch: pytest.MonkeyPatch,
+    backend_cls,
+    base_url: str,
+    route: str,
+    response: dict,
+    explicit_transport: bool,
+) -> None:
+    # No actual proxy or network. Preserve the production choice of default or
+    # injected transport and assert ambient configuration is disabled in both.
+    monkeypatch.setenv("HTTP_PROXY", "http://127.0.0.1:9")
+    monkeypatch.setenv("HTTPS_PROXY", "http://127.0.0.1:9")
+    monkeypatch.setenv("ALL_PROXY", "http://127.0.0.1:9")
+    monkeypatch.delenv("NO_PROXY", raising=False)
+    seen: list[bool] = []
+    real_client = httpx.Client
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert str(request.url) == base_url + route
+        return httpx.Response(200, json=response)
+
+    transport = httpx.MockTransport(handler)
+
+    def checked_client(*args, **kwargs):
+        assert kwargs["trust_env"] is False
+        assert kwargs["transport"] is (transport if explicit_transport else None)
+        seen.append(True)
+        # Inject the isolated test transport only after checking production arguments.
+        kwargs["transport"] = transport
+        return real_client(*args, **kwargs)
+
+    monkeypatch.setattr(httpx, "Client", checked_client)
+    backend_cls(
+        base_url=base_url, transport=transport if explicit_transport else None
+    ).infer(_encoded_image(), "extract")
+    assert seen == [True]
 
 
 def test_models_registry_and_cli_commands(tmp_path: Path, capsys) -> None:
