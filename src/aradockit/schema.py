@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 DocType = Literal["invoice", "receipt", "hybrid_form"]
 CurrencyCode = Literal["SAR", "YER", "AED", "USD", "OTHER"]
+ConfidenceScore = Annotated[float, Field(ge=0.0, le=1.0, allow_inf_nan=False)]
 
 
 class LineItem(BaseModel):
@@ -75,29 +76,34 @@ class ExtractionResult(BaseModel):
         default_factory=dict,
         description="Canonical validated fields; None for abstained fields.",
     )
-    confidence: float = Field(
-        ge=0.0,
-        le=1.0,
+    confidence: ConfidenceScore = Field(
         description="Calibrated document-level confidence score in [0.0, 1.0].",
     )
-    field_confidence: dict[str, float] = Field(
+    field_confidence: dict[str, ConfidenceScore] = Field(
         default_factory=dict,
         description="Per-field calibrated confidence scores in [0.0, 1.0].",
     )
     abstain: bool = Field(
         description=(
-            "True if document confidence < abstain_threshold, schema is invalid, "
-            "or all core fields are abstained."
+            "True if document confidence < abstain_threshold, schema or supplied metadata "
+            "is invalid, or all core fields are abstained."
         ),
     )
     abstained_fields: list[str] = Field(
         default_factory=list,
         description="Canonical scalar fields explicitly returned as null.",
     )
-    schema_valid: bool
+    schema_valid: bool = Field(
+        description="False if the document or supplied extraction metadata is inadmissible.",
+    )
     model_version: str = "v2.1.1"
     backend: str
-    latency_ms: float = Field(ge=0.0, default=0.0)
+    latency_ms: float = Field(
+        ge=0.0,
+        allow_inf_nan=False,
+        default=0.0,
+        description="Finite nonnegative latency; 0.0 if unavailable on a rejected extraction.",
+    )
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize the extraction result into a plain Python dictionary."""

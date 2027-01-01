@@ -1,0 +1,219 @@
+name: Python calibration metadata isolated qualification
+
+on:
+  push:
+    branches: ['qual/python-calibration-metadata-b1dd56e2-v2']
+    paths: ['.github/workflows/calibration-metadata-qualification.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  qualify:
+    if: github.event_name == 'push' && github.run_attempt == '1' && github.repository == 'tahadeab-ai/aradockit' && github.ref == 'refs/heads/qual/python-calibration-metadata-b1dd56e2-v2' && github.event.sender.login == github.repository_owner && github.event.sender.id == 298242713
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: python-calibration-metadata-b1dd56e2-v2
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Admit exact first-push owner candidate and source pins
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B -I - <<'PY'
+          import json,os,stat,subprocess
+          from pathlib import Path
+          def git(*args):
+              return subprocess.check_output(["git",*args],text=True).strip()
+          def need(ok):
+              if not ok: raise ValueError("Ara metadata exact source HOLD")
+          base="b1dd56e2192b84e6bb817efc80d1bfbe55c67b0b"
+          branch="refs/heads/qual/python-calibration-metadata-b1dd56e2-v2"
+          workflow=".github/workflows/calibration-metadata-qualification.yml"
+          head=git("rev-parse","HEAD")
+          event=json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
+          need(head==os.environ["GITHUB_SHA"] and git("rev-list","--parents","-n","1","HEAD")==f"{head} {base}")
+          need(event.get("before")=="0"*40 and event.get("after")==head and event.get("created") is True and event.get("deleted") is False and event.get("ref")==branch)
+          need(event.get("sender",{}).get("login")=="tahadeab-ai" and event.get("sender",{}).get("id")==298242713)
+          need(os.environ["GITHUB_REF"]==branch and os.environ["GITHUB_REPOSITORY"]=="tahadeab-ai/aradockit" and os.environ["GITHUB_EVENT_NAME"]=="push" and os.environ["GITHUB_RUN_ATTEMPT"]=="1")
+          need(os.environ["GITHUB_WORKFLOW_SHA"]==head and os.environ["GITHUB_WORKFLOW_REF"]=="tahadeab-ai/aradockit/"+workflow+"@"+branch)
+          allowed={"src/aradockit/calibration.py":"M","src/aradockit/client.py":"M","src/aradockit/schema.py":"M","tests/test_calibration_metadata.py":"A",".github/workflows/calibration-metadata-qualification.yml":"A"}
+          before={".github/workflows/ci.yml":"ea3dab3acda82fce14c56def35515aacc0e41cef","pyproject.toml":"570ab3c7d43fc65934748e73719f012b910bbeba","src/aradockit/__init__.py":"f1f92f6c74afd0f2cce6619752fb6929d585fcf7","src/aradockit/backends/__init__.py":"4ab37750a456602097fee7ef9267d234e917e71f","src/aradockit/backends/base.py":"94fb4df2582a0374f3589ac4cb42783ea4d92edf","src/aradockit/backends/llama_server.py":"3d9209616ccb5a8f4883e559514984cd881fa0ad","src/aradockit/backends/mock.py":"8be2c2d8b0e130a9dc956db2087d3ea4c0bcb1a0","src/aradockit/backends/ollama.py":"b045cc7dd1f8d9bc5d0b11200143b4df4e1a39dd","src/aradockit/calibration.py":"4ccc97ecc00c69295b39e0bf7d74d5aefe4681eb","src/aradockit/cli.py":"f032cba42d5179b795b139c9fcb22743bb8c3ac4","src/aradockit/client.py":"cfa5c58fdfa8cc1c5095d0b5ce29d00cba2354de","src/aradockit/models.py":"0b41cf8f37f96351797618785416808bef611414","src/aradockit/preprocess.py":"e1a32b21d436c61c321d6db05ad9bba412eb79c1","src/aradockit/prompts.py":"62824bf55dfcb14c37784585d2e5d1361ec60960","src/aradockit/schema.py":"be627cf0ab6073c4ed045dd4e0d6b8191fcfb974","tests/test_calibration.py":"bb50be79fffa24e943a3b922e4fc0a5501a2c717","tests/test_client_backends_cli.py":"2fef02fb23949a424e80106a1c379644722c77b5","tests/test_preprocess.py":"c8643518e512f377d50c5060a2d4d8a2519f78e5","tests/test_schema_and_prompts.py":"2eedd3b7d7e0e235d93ad4dea604d51c788a5047"}
+          after={".github/workflows/ci.yml":"ea3dab3acda82fce14c56def35515aacc0e41cef","pyproject.toml":"570ab3c7d43fc65934748e73719f012b910bbeba","src/aradockit/__init__.py":"f1f92f6c74afd0f2cce6619752fb6929d585fcf7","src/aradockit/backends/__init__.py":"4ab37750a456602097fee7ef9267d234e917e71f","src/aradockit/backends/base.py":"94fb4df2582a0374f3589ac4cb42783ea4d92edf","src/aradockit/backends/llama_server.py":"3d9209616ccb5a8f4883e559514984cd881fa0ad","src/aradockit/backends/mock.py":"8be2c2d8b0e130a9dc956db2087d3ea4c0bcb1a0","src/aradockit/backends/ollama.py":"b045cc7dd1f8d9bc5d0b11200143b4df4e1a39dd","src/aradockit/calibration.py":"a74bf2c1844fc940f5d837f0420b3ff37b7e425f","src/aradockit/cli.py":"f032cba42d5179b795b139c9fcb22743bb8c3ac4","src/aradockit/client.py":"54781004c38d85244ac95771d42244804e408225","src/aradockit/models.py":"0b41cf8f37f96351797618785416808bef611414","src/aradockit/preprocess.py":"e1a32b21d436c61c321d6db05ad9bba412eb79c1","src/aradockit/prompts.py":"62824bf55dfcb14c37784585d2e5d1361ec60960","src/aradockit/schema.py":"534919174f3caa252b0d18bfa8e1ef872a0cb0a8","tests/test_calibration.py":"bb50be79fffa24e943a3b922e4fc0a5501a2c717","tests/test_client_backends_cli.py":"2fef02fb23949a424e80106a1c379644722c77b5","tests/test_preprocess.py":"c8643518e512f377d50c5060a2d4d8a2519f78e5","tests/test_schema_and_prompts.py":"2eedd3b7d7e0e235d93ad4dea604d51c788a5047","tests/test_calibration_metadata.py":"233771efab911b1d82a1785fbae88563243735ff"}
+          need(len(allowed)==5 and len(before)==19 and len(after)==20)
+          need(sorted(git("diff","--name-status","--no-renames",base,"HEAD").splitlines())==sorted(v+"\t"+k for k,v in allowed.items()))
+          for path,digest in before.items():
+              need(git("rev-parse",base+":"+path)==digest)
+          for path,status in allowed.items():
+              if status=="A": need(not git("ls-tree",base,path))
+          for path,digest in after.items():
+              need(stat.S_ISREG(Path(path).lstat().st_mode) and git("rev-parse","HEAD:"+path)==digest and git("hash-object","--no-filters",path)==digest)
+          need(stat.S_ISREG(Path(workflow).lstat().st_mode) and git("hash-object","--no-filters",workflow)==git("rev-parse","HEAD:"+workflow))
+          need(not git("status","--porcelain"))
+          tracked=git("ls-files").splitlines()
+          need(not any(p.lower().endswith((".gguf",".safetensors",".pth",".pt",".onnx")) for p in tracked))
+          print("ARA_METADATA_EXACT_SOURCE_PASS paths=5 parent=19 post=20")
+          PY
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.11.18'
+      - name: Fresh exact previously observed Python dependency versions
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$RUNNER_TEMP/ara-calibration-metadata"
+          test ! -e "$work"
+          test ! -L "$work"
+          mkdir -m 700 "$work"
+          mkdir -m 700 "$work/home" "$work/tmp"
+          python -B -I -c 'import sys; assert sys.version_info[:3] == (3,11,18)'
+          python -m venv "$work/venv"
+          py="$work/venv/bin/python"
+          # Exact dependency closure from prior successful PR8 Python CI.
+          # No resolver may fetch an unpinned transitive package; audit-only
+          # packages were deliberately omitted from this source-test lane.
+          cat > "$work/requirements.txt" <<'VERSIONS'
+          annotated-types==0.9.0
+          anyio==4.17.0
+          certifi==2026.11.20
+          click==8.5.1
+          filelock==4.7.0
+          fsspec==2026.9.0
+          h11==0.16.0
+          hf-xet==1.8.2
+          httpcore==1.0.9
+          httpcore2==2.18.4
+          httpx==0.29.0
+          httpx2==2.18.4
+          huggingface-hub==2.9.0
+          idna==3.22
+          iniconfig==2.3.1
+          packaging==26.4
+          pillow==13.0.0
+          pip==26.3.1
+          pluggy==1.7.0
+          pydantic==2.14.4
+          pydantic-core==2.50.5
+          pygments==2.21.1
+          pytest==9.2.0
+          pyyaml==6.0.5
+          ruff==0.17.8
+          setuptools==84.2.1
+          tqdm==4.70.2
+          truststore==0.10.5
+          typing-extensions==4.16.0
+          typing-inspection==0.4.5
+          VERSIONS
+          env -i PATH="/usr/local/bin:/usr/bin:/bin" HOME="$work/home" TMPDIR="$work/tmp" LANG=C.UTF-8 PIP_CONFIG_FILE=/dev/null PYTHONNOUSERSITE=1 \
+            timeout --signal=TERM --kill-after=10s 180s "$py" -m pip install --no-input --disable-pip-version-check --only-binary=:all: --index-url https://pypi.org/simple --no-deps -r "$work/requirements.txt"
+          "$py" -B -I - "$work/requirements.txt" <<'PY'
+          import importlib.metadata as metadata,re,sys
+          from pathlib import Path
+          def canonical(name):
+              return re.sub(r"[-_.]+","-",name).lower()
+          allowed={}
+          for line in Path(sys.argv[1]).read_text(encoding="utf-8").splitlines():
+              name,version=line.split("==")
+              assert canonical(name)==name and name not in allowed and version
+              allowed[name]=version
+          actual={}
+          for dist in metadata.distributions():
+              name=canonical(dist.metadata["Name"])
+              assert name not in actual
+              actual[name]=dist.version
+          assert actual==allowed and len(actual)==30
+          direct={"pip":"26.3.1","setuptools":"84.2.1","pydantic":"2.14.4","pillow":"13.0.0","httpx":"0.29.0","huggingface-hub":"2.9.0","pytest":"9.2.0","ruff":"0.17.8"}
+          assert all(actual.get(k)==v for k,v in direct.items())
+          assert "aradockit" not in actual
+          print("ARA_METADATA_DEPENDENCY_VERSIONS_PASS")
+          PY
+          "$py" -m pip check
+      - name: Lint exact source without creating repository cache
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/ara-calibration-metadata"
+          timeout --signal=TERM --kill-after=10s 60s "$work/venv/bin/ruff" check --no-cache .
+          echo ARA_METADATA_RUFF_PASS
+      - name: Run all 120 synthetic Python tests in isolated no-network namespace
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$RUNNER_TEMP/ara-calibration-metadata"
+          py="$work/venv/bin/python"
+          test "$(id -u)" != 0
+          test ! -e "$work/report.xml"
+          test ! -L "$work/report.xml"
+          test ! -e "$work/pytest"
+          test ! -L "$work/pytest"
+          test ! -e "$work/offline-runner.sh"
+          test ! -L "$work/offline-runner.sh"
+          cat > "$work/offline-runner.sh" <<'BASH'
+          set -euo pipefail
+          test "$(id -u)" != 0
+          test "$$" = 1
+          "$1" -B -c 'import aradockit,pathlib,socket,sys; assert pathlib.Path(aradockit.__file__).resolve() == (pathlib.Path(sys.argv[1]) / "src/aradockit/__init__.py").resolve(); assert [name for _,name in socket.if_nameindex()]==["lo"]; print("ARA_METADATA_SOURCE_IMPORT_PASS")' "$2"
+          exec "$1" -B -m pytest -q -p no:cacheprovider -o junit_family=xunit2 -o junit_logging=no -o junit_log_passing_tests=false --basetemp="$3/pytest" --junitxml="$3/report.xml" tests
+          BASH
+          sudo --non-interactive timeout --signal=TERM --kill-after=10s 120s unshare --net --pid --fork --kill-child=SIGKILL --mount-proc \
+            /bin/bash -c '
+              set -euo pipefail
+              links="$(ip -o link show)"
+              link_count="$(printf "%s\n" "$links" | wc -l)"
+              test "$link_count" = 1
+              printf "%s\n" "$links" | grep -Eq "^1: lo: "
+              routes4="$(ip -4 route show table main)"
+              routes6="$(ip -6 route show table main)"
+              test -z "$routes4"
+              test -z "$routes6"
+              echo ARA_METADATA_NETWORK_NAMESPACE_ONLY_LOOPBACK
+              exec setpriv --reuid="$1" --regid="$2" --clear-groups --no-new-privs \
+                env -i PATH="/usr/local/bin:/usr/bin:/bin" HOME="$5/home" TMPDIR="$5/tmp" LANG=C.UTF-8 \
+                PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 PYTHONPATH="$4/src" PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 \
+                HF_HUB_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1 TRANSFORMERS_OFFLINE=1 PIP_NO_INDEX=1 \
+                /bin/bash "$5/offline-runner.sh" "$3" "$4" "$5"
+            ' -- "$(id -u)" "$(id -g)" "$py" "$GITHUB_WORKSPACE" "$work"
+      - name: Require exact JUnit test identities and immutable tracked source
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/ara-calibration-metadata"
+          "$work/venv/bin/python" -B -I - "$work/report.xml" <<'PY'
+          import stat,sys
+          from pathlib import Path
+          from xml.etree import ElementTree as ET
+          path=Path(sys.argv[1])
+          st=path.lstat()
+          assert stat.S_ISREG(st.st_mode) and 0<st.st_size<=262144
+          root=ET.parse(path).getroot()
+          if root.tag=="testsuite":
+              suite=root
+          else:
+              assert root.tag=="testsuites" and len(root)==1 and root[0].tag=="testsuite"
+              suite=root[0]
+          assert int(suite.attrib["tests"])==120
+          assert all(int(suite.attrib.get(k,-1))==0 for k in ("failures","errors","skipped"))
+          expected={"tests.test_calibration":["test_clean_extraction_high_confidence","test_all_null_degraded_abstains","test_malformed_json_abstains_with_zero_confidence","test_fenced_json_is_parsed_safely","test_numeric_mismatch_penalizes_confidence","test_ambiguous_or_nonfinite_json_abstains_entire_document[duplicate-root]","test_ambiguous_or_nonfinite_json_abstains_entire_document[duplicate-identical]","test_ambiguous_or_nonfinite_json_abstains_entire_document[duplicate-escaped]","test_ambiguous_or_nonfinite_json_abstains_entire_document[duplicate-nested]","test_ambiguous_or_nonfinite_json_abstains_entire_document[duplicate-nested-escaped]","test_ambiguous_or_nonfinite_json_abstains_entire_document[nan]","test_ambiguous_or_nonfinite_json_abstains_entire_document[positive-infinity]","test_ambiguous_or_nonfinite_json_abstains_entire_document[negative-infinity]","test_ambiguous_or_nonfinite_json_abstains_entire_document[exponent-overflow]","test_ambiguous_or_nonfinite_json_abstains_entire_document[nested-exponent-overflow]","test_ambiguous_or_nonfinite_json_abstains_entire_document[fenced-duplicate]","test_schema_coercion_cannot_reintroduce_nonfinite_values[string-total-nan]","test_schema_coercion_cannot_reintroduce_nonfinite_values[string-tax-inf]","test_schema_coercion_cannot_reintroduce_nonfinite_values[string-total-negative-inf]","test_schema_coercion_cannot_reintroduce_nonfinite_values[string-total-overflow]","test_schema_coercion_cannot_reintroduce_nonfinite_values[string-item-qty]","test_schema_coercion_cannot_reintroduce_nonfinite_values[string-item-price]","test_schema_coercion_cannot_reintroduce_nonfinite_values[string-item-total]","test_exported_record_and_line_item_reject_nonfinite_python_values[nan]","test_exported_record_and_line_item_reject_nonfinite_python_values[inf]","test_exported_record_and_line_item_reject_nonfinite_python_values[-inf]","test_finite_fenced_bilingual_record_preserves_values_and_confidence"],"tests.test_client_backends_cli":["test_extract_accepts_path_pil_and_bytes","test_llama_server_backend_payload_and_logprobs","test_ollama_backend_payload","test_models_registry_and_cli_commands"],"tests.test_preprocess":["test_exif_orientation_transpose","test_tall_thermal_receipt_downscales_preserving_aspect_ratio","test_small_image_is_never_upscaled","test_extract_with_preprocess_enabled_and_disabled"],"tests.test_schema_and_prompts":["test_doc_record_accepts_arabic_and_other_currency","test_doc_record_forbids_extra_keys","test_doc_record_rejects_invalid_currency","test_prompt_contains_other_currency_rule_and_schema"],"tests.test_calibration_metadata":["test_direct_invalid_threshold_rejected_before_parse[nan]","test_direct_invalid_threshold_rejected_before_parse[inf]","test_direct_invalid_threshold_rejected_before_parse[negative-inf]","test_direct_invalid_threshold_rejected_before_parse[below-zero]","test_direct_invalid_threshold_rejected_before_parse[above-one]","test_direct_invalid_threshold_rejected_before_parse[true]","test_direct_invalid_threshold_rejected_before_parse[false]","test_direct_invalid_threshold_rejected_before_parse[string]","test_direct_invalid_threshold_rejected_before_parse[none]","test_direct_invalid_threshold_rejected_before_parse[overflow-int]","test_direct_invalid_threshold_rejected_before_parse[decimal-above-one]","test_direct_invalid_threshold_rejected_before_parse[decimal-under-zero]","test_direct_invalid_threshold_rejected_before_parse[fraction-above-one]","test_valid_threshold_boundaries_preserve_strict_comparison[zero]","test_valid_threshold_boundaries_preserve_strict_comparison[exact-score]","test_valid_threshold_boundaries_preserve_strict_comparison[above-score]","test_valid_threshold_boundaries_preserve_strict_comparison[one]","test_valid_threshold_boundaries_preserve_strict_comparison[decimal]","test_valid_threshold_boundaries_preserve_strict_comparison[fraction]","test_unrounded_threshold_just_above_score_cannot_be_lowered[decimal]","test_unrounded_threshold_just_above_score_cannot_be_lowered[fraction]","test_tiny_positive_threshold_cannot_underflow_to_zero_policy[decimal]","test_tiny_positive_threshold_cannot_underflow_to_zero_policy[fraction]","test_zero_threshold_does_not_override_all_core_fields_abstained","test_invalid_supplied_logprob_fails_closed_without_neutral_prior[nan]","test_invalid_supplied_logprob_fails_closed_without_neutral_prior[inf]","test_invalid_supplied_logprob_fails_closed_without_neutral_prior[negative-inf]","test_invalid_supplied_logprob_fails_closed_without_neutral_prior[positive]","test_invalid_supplied_logprob_fails_closed_without_neutral_prior[true]","test_invalid_supplied_logprob_fails_closed_without_neutral_prior[false]","test_invalid_supplied_logprob_fails_closed_without_neutral_prior[string]","test_invalid_supplied_logprob_fails_closed_without_neutral_prior[object]","test_invalid_supplied_logprob_fails_closed_without_neutral_prior[overflow-int]","test_invalid_supplied_logprob_fails_closed_without_neutral_prior[decimal-positive]","test_invalid_supplied_logprob_fails_closed_without_neutral_prior[fraction-positive]","test_invalid_supplied_latency_fails_closed_with_unavailable_placeholder[nan]","test_invalid_supplied_latency_fails_closed_with_unavailable_placeholder[inf]","test_invalid_supplied_latency_fails_closed_with_unavailable_placeholder[negative-inf]","test_invalid_supplied_latency_fails_closed_with_unavailable_placeholder[negative]","test_invalid_supplied_latency_fails_closed_with_unavailable_placeholder[true]","test_invalid_supplied_latency_fails_closed_with_unavailable_placeholder[false]","test_invalid_supplied_latency_fails_closed_with_unavailable_placeholder[string]","test_invalid_supplied_latency_fails_closed_with_unavailable_placeholder[none]","test_invalid_supplied_latency_fails_closed_with_unavailable_placeholder[overflow-int]","test_invalid_supplied_latency_fails_closed_with_unavailable_placeholder[decimal-negative]","test_invalid_supplied_latency_fails_closed_with_unavailable_placeholder[fraction-negative]","test_invalid_latency_has_deterministic_precedence_when_both_metadata_invalid","test_valid_logprob_and_latency_preserve_golden_scores[absent]","test_valid_logprob_and_latency_preserve_golden_scores[zero]","test_valid_logprob_and_latency_preserve_golden_scores[negative]","test_valid_logprob_and_latency_preserve_golden_scores[finite-underflow]","test_valid_logprob_and_latency_preserve_golden_scores[decimal]","test_valid_logprob_and_latency_preserve_golden_scores[fraction]","test_prior_parse_and_schema_rejection_preserve_valid_latency[json]","test_prior_parse_and_schema_rejection_preserve_valid_latency[schema]","test_public_result_schema_enforces_document_and_field_confidence_range[nan]","test_public_result_schema_enforces_document_and_field_confidence_range[inf]","test_public_result_schema_enforces_document_and_field_confidence_range[negative-inf]","test_public_result_schema_enforces_document_and_field_confidence_range[below-zero]","test_public_result_schema_enforces_document_and_field_confidence_range[above-one]","test_public_result_schema_enforces_document_and_field_confidence_range[string-nan]","test_public_result_schema_enforces_document_and_field_confidence_range[string-high]","test_public_result_schema_rejects_invalid_latency[nan]","test_public_result_schema_rejects_invalid_latency[inf]","test_public_result_schema_rejects_invalid_latency[negative-inf]","test_public_result_schema_rejects_invalid_latency[negative]","test_public_result_schema_rejects_invalid_latency[string-inf]","test_public_result_schema_rejects_invalid_latency[string-negative]","test_public_result_schema_preserves_valid_defaults_and_coercion","test_invalid_client_threshold_rejected_before_backend_resolution_or_input[nan]","test_invalid_client_threshold_rejected_before_backend_resolution_or_input[below-zero]","test_invalid_client_threshold_rejected_before_backend_resolution_or_input[above-one]","test_invalid_client_threshold_rejected_before_backend_resolution_or_input[bool]","test_invalid_client_threshold_rejected_before_backend_resolution_or_input[string]","test_invalid_client_threshold_rejected_before_backend_resolution_or_input[none]","test_mutated_invalid_threshold_is_rejected_before_input_or_inference[preprocessed]","test_mutated_invalid_threshold_is_rejected_before_input_or_inference[raw]","test_submission_retains_valid_threshold_if_setting_changes_during_inference","test_client_rejects_malformed_custom_backend_metadata[invalid-latency]","test_client_rejects_malformed_custom_backend_metadata[nonfinite-prior]","test_client_rejects_malformed_custom_backend_metadata[positive-prior]"]}
+          assert len(expected)==5 and sum(map(len,expected.values()))==120
+          assert len(expected["tests.test_calibration_metadata"])==81
+          cases=suite.findall("testcase")
+          wanted={(cls,name) for cls,names in expected.items() for name in names}
+          actual={(case.attrib.get("classname"),case.attrib.get("name")) for case in cases}
+          assert len(cases)==len(actual)==len(wanted)==120 and actual==wanted
+          assert all(len(case)==0 for case in cases)
+          for name in expected["tests.test_calibration_metadata"]:
+              print("ARA_METADATA_CASE_PASS "+name)
+          print("ARA_METADATA_ACTUAL_PYTHON_PASS previous=39 new=81 total=120")
+          PY
+          git diff --exit-code
+          git diff --cached --exit-code
+          test -z "$(git status --porcelain)"
+          echo ARA_METADATA_TRACKED_SOURCE_UNCHANGED
