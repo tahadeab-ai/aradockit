@@ -50,7 +50,11 @@ class OllamaBackend:
         url = f"{self.base_url}/api/chat"
         payload = self._build_payload(image_bytes, prompt)
         start = time.perf_counter()
-        with httpx.Client(timeout=self.timeout, transport=self._transport) as client:
+        # Ignore ambient proxy configuration with the default HTTPX transport.
+        # A caller-supplied transport remains responsible for its own routing.
+        with httpx.Client(
+            timeout=self.timeout, transport=self._transport, trust_env=False
+        ) as client:
             response = client.post(url, json=payload)
             response.raise_for_status()
             body = response.json()
