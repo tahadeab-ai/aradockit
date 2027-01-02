@@ -17,6 +17,7 @@ from aradockit.calibration import (
     PROFILE_TO_VERSION,
     OperatingProfile,
     calibrate_extraction,
+    validate_abstain_threshold,
 )
 from aradockit.preprocess import preprocess_image
 from aradockit.prompts import build_extraction_prompt
@@ -77,9 +78,9 @@ class AraDocExtractor:
         base_url: str | None = None,
         mock_scenario: MockScenario = "clean",
     ) -> None:
+        self.abstain_threshold = validate_abstain_threshold(abstain_threshold)
         self.version = version or PROFILE_TO_VERSION[profile]
         self.profile = profile
-        self.abstain_threshold = abstain_threshold
         self.backend = _resolve_backend(
             backend,
             base_url=base_url,
@@ -89,13 +90,16 @@ class AraDocExtractor:
 
     def extract(self, image: ImageInput, *, preprocess: bool = True) -> ExtractionResult:
         """Run extraction and return a calibrated ExtractionResult."""
+        # Revalidate the public mutable setting before any image access or
+        # backend call, then bind that threshold to this submission.
+        threshold = validate_abstain_threshold(self.abstain_threshold)
         image_bytes = preprocess_image(image) if preprocess else _load_image_bytes(image)
         response = self.backend.infer(image_bytes, self._prompt)
         return calibrate_extraction(
             response.raw_text,
             backend=response.backend,
             model_version=self.version,
-            abstain_threshold=self.abstain_threshold,
+            abstain_threshold=threshold,
             latency_ms=response.latency_ms,
             mean_logprob=response.mean_logprob,
         )
