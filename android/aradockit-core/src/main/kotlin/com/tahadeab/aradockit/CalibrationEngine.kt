@@ -17,7 +17,15 @@ object CalibrationEngine {
 
     private val FENCE_REGEX = Regex("^\\s*```(?:json)?\\s*(.*?)\\s*```\\s*$", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
     private val ISO_DATE_REGEX = Regex("^\\d{4}-\\d{2}-\\d{2}$")
-    private val NUMBER_REGEX = Regex("-?\\d+(?:[.,]\\d+)?")
+    // Consume the entire numeric run before checking its locale grammar.
+    private val NUMBER_REGEX = Regex("[+-]?[0-9][0-9.,٫٬]*")
+    private val ASCII_PLAIN = Regex("[+-]?[0-9]+(?:\\.[0-9]+)?")
+    private val ASCII_COMMA_GROUP = Regex("[+-]?[1-9][0-9]{0,2}(?:,[0-9]{3})+(?:\\.[0-9]+)?")
+    private val ASCII_DOT_GROUP = Regex("[+-]?[1-9][0-9]{0,2}(?:\\.[0-9]{3})+,[0-9]+")
+    private val ASCII_DOT_INTEGER = Regex("[+-]?[1-9][0-9]{0,2}(?:\\.[0-9]{3}){2,}")
+    private val ASCII_COMMA_DECIMAL = Regex("[+-]?[0-9]+,[0-9]+")
+    private val ARABIC_NUMBER = Regex("[+-]?(?:[0-9]+|[1-9][0-9]{0,2}(?:٬[0-9]{3})+)(?:٫[0-9]+)?")
+    private const val NUMBER_EDGE = "+-.,٫٬−＋－"
 
     private val ALLOWED_KEYS: Set<String> = (DocRecord.SCALAR_FIELDS + "line_items").toSet()
     private val ALLOWED_CURRENCIES: Set<String> = CurrencyCode.entries.map { it.wireValue }.toSet()
@@ -32,18 +40,16 @@ object CalibrationEngine {
         for (ch in input) {
             sb.append(
                 when (ch) {
-                    '٠' -> '0'
-                    '١' -> '1'
-                    '٢' -> '2'
-                    '٣' -> '3'
-                    '٤' -> '4'
-                    '٥' -> '5'
-                    '٦' -> '6'
-                    '٧' -> '7'
-                    '٨' -> '8'
-                    '٩' -> '9'
-                    '٫' -> '.'
-                    '٬' -> ','
+                    '٠', '۰' -> '0'
+                    '١', '۱' -> '1'
+                    '٢', '۲' -> '2'
+                    '٣', '۳' -> '3'
+                    '٤', '۴' -> '4'
+                    '٥', '۵' -> '5'
+                    '٦', '۶' -> '6'
+                    '٧', '۷' -> '7'
+                    '٨', '۸' -> '8'
+                    '٩', '۹' -> '9'
                     else -> ch
                 },
             )
@@ -51,15 +57,64 @@ object CalibrationEngine {
         return sb.toString()
     }
 
-    private fun parseNumericFromRaw(rawValue: String): Double? {
+    // Outside the one numeric run, admit only text/currency label syntax.
+    // Reject stray signs/dashes, accounting parentheses, decimal marks and
+    // format controls even when spaces separate them from the amount.
+    private fun validTotalLabel(label: String): Boolean {
+        val points = label.codePoints().toArray()
+        for (i in points.indices) {
+            val cp = points[i]
+            val type = Character.getType(cp)
+            if (Character.isLetter(cp) || type == Character.NON_SPACING_MARK.toInt()
+                || type == Character.COMBINING_SPACING_MARK.toInt()
+                || type == Character.ENCLOSING_MARK.toInt()
+                || type == Character.CURRENCY_SYMBOL.toInt()
+                || Character.isWhitespace(cp) || Character.isSpaceChar(cp)) continue
+            if (cp == '.'.code && i > 0 && i < points.lastIndex &&
+                Character.isLetter(points[i - 1]) && Character.isLetter(points[i + 1])) continue
+            if (cp == ':'.code && i > 0 && Character.isLetter(points[i - 1])) continue
+            return false
+        }
+        return true
+    }
+
+    /** Complete single total, with the same explicit locale grammar as Python. */
+    internal fun parseNumericFromRaw(rawValue: String): Double? {
         val normalized = normalizeArabicDigits(rawValue)
-        val match = NUMBER_REGEX.find(normalized) ?: return null
+        if (normalized.codePoints().anyMatch { Character.isDigit(it) && it !in 48..57 }) return null
+        val matches = NUMBER_REGEX.findAll(normalized).take(2).toList()
+        if (matches.size != 1) return null
+        val match = matches.single()
+        fun invalidEdge(index: Int): Boolean =
+            index in normalized.indices && (normalized[index] in NUMBER_EDGE || normalized[index].isDigit())
+        if (invalidEdge(match.range.first - 1) || invalidEdge(match.range.last + 1)) return null
+        val prefix = normalized.substring(0, match.range.first)
+        val suffix = normalized.substring(match.range.last + 1)
+        if (!validTotalLabel(prefix) || !validTotalLabel(suffix)) return null
+        // Permit attached uppercase currency codes but not an incomplete
+        // exponent or stray E/e token outside the numeric amount.
+        if ((suffix.startsWith("e") || suffix.startsWith("E")) &&
+            !Regex("^[A-Z]{3}(?:\\s|$)").containsMatchIn(suffix)) return null
+        if (Regex("(?<![A-Za-z])[eE](?![A-Za-z])").containsMatchIn("$prefix $suffix")) return null
         var token = match.value
-        if (token.contains(",") && token.contains(".")) {
-            token = token.replace(",", "")
-        } else if (token.contains(",")) {
-            val parts = token.split(",")
-            token = if (parts.last().length == 3) token.replace(",", "") else token.replace(",", ".")
+        if (token.length > 128) return null
+        token = when {
+            '٫' in token || '٬' in token -> {
+                if (!ARABIC_NUMBER.matches(token)) return null
+                token.replace("٬", "").replace("٫", ".")
+            }
+            ASCII_PLAIN.matches(token) -> token
+            ASCII_COMMA_GROUP.matches(token) -> token.replace(",", "")
+            ASCII_DOT_GROUP.matches(token) -> token.replace(".", "").replace(",", ".")
+            ASCII_DOT_INTEGER.matches(token) -> token.replace(".", "")
+            ASCII_COMMA_DECIMAL.matches(token) -> {
+                val (whole, fraction) = token.split(",")
+                // Preserve valid thousands grouping. A three-digit fraction
+                // without valid grouping is ambiguous except zero decimal.
+                if (fraction.length == 3 && whole.trimStart('+', '-') != "0") return null
+                token.replace(",", ".")
+            }
+            else -> return null
         }
         return token.toDoubleOrNull()?.takeIf { it.isFinite() }
     }

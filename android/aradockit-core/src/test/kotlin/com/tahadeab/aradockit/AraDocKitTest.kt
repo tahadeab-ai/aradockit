@@ -2,6 +2,8 @@ package com.tahadeab.aradockit
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.json.JSONObject
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -57,6 +59,134 @@ class AraDocKitTest {
         assertTrue((result.fieldConfidence["total_raw"] ?: 1.0) < 0.5)
         assertTrue((result.fieldConfidence["total_numeric"] ?: 1.0) < 0.5)
         assertTrue(result.confidence < 0.65)
+    }
+
+    @Test
+    fun completeLocaleTotalPreservesFullValue() {
+        val cases = listOf(
+            "1,234.56 USD" to 1234.56,
+            "1,234,567 YER" to 1234567.0,
+            "١٬٢٣٤٫٥٦ ر.ي" to 1234.56,
+            "١٬٢٣٤٬٥٦٧ ر.ي" to 1234567.0,
+            "1.234,56 EUR" to 1234.56,
+            "1.234.567 EUR" to 1234567.0,
+            "-2.345,67 EUR" to -2345.67,
+            "١٢٣٫٤٥٦" to 123.456,
+            "۱۲٬۳۴۵٫۶۷" to 12345.67,
+            "١٤٥٠٠ ر.ي" to 14500.0,
+            "120.00 USD" to 120.0,
+            "1,234 SAR" to 1234.0,
+            "1.234 USD" to 1.234,
+            "12,50 EUR" to 12.5,
+            "0,123 EUR" to 0.123,
+            "+250 EGP" to 250.0,
+            "١٢٫٥٠ ريال" to 12.5,
+            "123EUR" to 123.0,
+            "الإجمالي: ١٢٣ ر.س" to 123.0,
+            "USD \$123.45" to 123.45,
+            "٢٥٠ ر.ي" to 250.0,
+        )
+        for ((raw, expected) in cases) {
+            val parsed = CalibrationEngine.parseNumericFromRaw(raw) ?: error("Expected complete total")
+            assertEquals(expected, parsed, 0.0, raw)
+        }
+    }
+
+    @Test
+    fun ambiguousOrMalformedTotalIsNotPartiallyParsed() {
+        val cases = listOf(
+            "1,23,456 YER",
+            "1.234.56 EUR",
+            "12,34.56 USD",
+            "1234,567 USD",
+            "1,234.56.78 USD",
+            "١٬٢٣٤.٥٦",
+            "1٬234.56",
+            "1 234,56 EUR",
+            "100 / 200 YER",
+            "USD --123",
+            "USD .5",
+            "USD 123,",
+            "1e3 USD",
+            "−123 USD",
+            "１２３ USD",
+            "١٢٣ ريال ٤٥",
+            "no printed amount",
+            "USD − 123",
+            "USD -- 123",
+            "USD –123",
+            "USD — 123",
+            "(123.45)",
+            "USD (123.45)",
+            "1e USD",
+            "1E",
+            "1e+ USD",
+            "1eUSD",
+            "USD -\u200f 123",
+            "USD −\u200e123",
+            "1 . USD",
+            "1 ٫ USD",
+            "USD + 123",
+            "123 USD -",
+            "USD \u200f123",
+            "9".repeat(129),
+        )
+        for (raw in cases) assertNull(CalibrationEngine.parseNumericFromRaw(raw), raw)
+    }
+
+    @Test
+    fun totalCalibrationNoLongerRewardsTruncatedPrefix() {
+        val cases = listOf(
+            Triple("1,234,567 YER", 1234567.0, 1234.0),
+            Triple("١٬٢٣٤٬٥٦٧ ر.ي", 1234567.0, 1234.0),
+            Triple("1.234,56 EUR", 1234.56, 1.234),
+        )
+        for ((raw, correct, oldPrefix) in cases) {
+            fun result(value: Double) = CalibrationEngine.calibrate(
+                JSONObject().put("total_raw", raw).put("total_numeric", value).toString(),
+                backend = "fixture", latencyMs = 2.0,
+            )
+            val exact = result(correct)
+            val truncated = result(oldPrefix)
+            assertTrue(exact.schemaValid && truncated.schemaValid)
+            assertEquals(raw, exact.json["total_raw"])
+            assertEquals(correct, exact.json["total_numeric"])
+            assertEquals(0.9, exact.fieldConfidence["total_raw"] ?: -1.0, 0.0)
+            assertEquals(0.9, exact.fieldConfidence["total_numeric"] ?: -1.0, 0.0)
+            assertTrue((truncated.fieldConfidence["total_raw"] ?: 1.0) < 0.5)
+            assertTrue((truncated.fieldConfidence["total_numeric"] ?: 1.0) < 0.5)
+            assertTrue(truncated.confidence < exact.confidence)
+            assertEquals(2.0, exact.latencyMs)
+            assertEquals(2.0, truncated.latencyMs)
+        }
+    }
+
+    @Test
+    fun malformedTotalPenalizedButMissingOptionalTotalIsNot() {
+        val rejected = listOf(
+            "1,23,456 YER" to 1.23, "USD − 123" to 123.0,
+            "(123.45)" to 123.45, "1e USD" to 1.0,
+        )
+        for ((raw, prefix) in rejected) {
+            val malformed = CalibrationEngine.calibrate(
+                JSONObject().put("total_raw", raw).put("total_numeric", prefix).toString(),
+                backend = "fixture",
+            )
+            assertTrue(malformed.schemaValid)
+            assertTrue((malformed.fieldConfidence["total_raw"] ?: 1.0) < 0.5)
+            assertTrue((malformed.fieldConfidence["total_numeric"] ?: 1.0) < 0.5)
+        }
+        val cases = listOf(
+            Triple(JSONObject().put("total_raw", "1,234,567 YER"), "total_raw", "total_numeric"),
+            Triple(JSONObject().put("total_numeric", 1234567.0), "total_numeric", "total_raw"),
+        )
+        for ((payload, present, missing) in cases) {
+            val result = CalibrationEngine.calibrate(payload.toString(), backend = "fixture")
+            assertTrue(result.schemaValid)
+            assertEquals(0.9, result.fieldConfidence[present] ?: -1.0, 0.0)
+            assertEquals(0.0, result.fieldConfidence[missing] ?: -1.0, 0.0)
+            assertTrue(missing in result.abstainedFields)
+        }
     }
 
     @Test
