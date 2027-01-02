@@ -6,6 +6,7 @@ import json
 import logging
 import math
 import re
+import unicodedata
 from datetime import date
 from decimal import Decimal
 from numbers import Real
@@ -32,10 +33,18 @@ DEFAULT_ABSTAIN_THRESHOLD: float = 0.55
 logger = logging.getLogger(__name__)
 
 _ALLOWED_CURRENCIES: frozenset[str] = frozenset({"SAR", "YER", "AED", "USD", "OTHER"})
-_ARABIC_INDIC_MAP = str.maketrans("٠١٢٣٤٥٦٧٨٩٫٬", "0123456789.,")
+_ARABIC_INDIC_MAP = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
 _ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _FENCE_RE = re.compile(r"^\s*```(?:json)?\s*(.*?)\s*```\s*$", re.DOTALL | re.IGNORECASE)
-_NUMBER_RE = re.compile(r"-?\d+(?:[.,]\d+)?")
+# Consume the entire numeric run before checking its locale grammar.
+_NUMBER_RE = re.compile(r"[+-]?[0-9][0-9.,٫٬]*")
+_ASCII_PLAIN_RE = re.compile(r"[+-]?[0-9]+(?:\.[0-9]+)?")
+_ASCII_COMMA_GROUP_RE = re.compile(r"[+-]?[1-9][0-9]{0,2}(?:,[0-9]{3})+(?:\.[0-9]+)?")
+_ASCII_DOT_GROUP_RE = re.compile(r"[+-]?[1-9][0-9]{0,2}(?:\.[0-9]{3})+,[0-9]+")
+_ASCII_DOT_INTEGER_RE = re.compile(r"[+-]?[1-9][0-9]{0,2}(?:\.[0-9]{3}){2,}")
+_ASCII_COMMA_DECIMAL_RE = re.compile(r"[+-]?[0-9]+,[0-9]+")
+_ARABIC_NUMBER_RE = re.compile(r"[+-]?(?:[0-9]+|[1-9][0-9]{0,2}(?:٬[0-9]{3})+)(?:٫[0-9]+)?")
+_NUMBER_EDGE = "+-.,٫٬−＋－"
 
 
 def strip_markdown_fences(raw_text: str) -> str:
@@ -84,18 +93,83 @@ def parse_json_payload(raw_text: str) -> dict[str, Any] | None:
     return parsed if isinstance(parsed, dict) else None
 
 
+def _valid_total_label(label: str) -> bool:
+    """Admit currency/amount labels without stray numeric syntax or signs."""
+    for index, ch in enumerate(label):
+        category = unicodedata.category(ch)
+        if category[0] in ("L", "M") or category == "Sc" or ch.isspace():
+            continue
+        # Currency abbreviations such as ر.ي and ر.س use a dot between
+        # letters, not a decimal separator outside the numeric amount.
+        if ch == "." and 0 < index < len(label) - 1:
+            if label[index - 1].isalpha() and label[index + 1].isalpha():
+                continue
+        if ch == ":" and index > 0 and label[index - 1].isalpha():
+            continue
+        return False
+    return True
+
+
 def _parse_numeric_from_raw(raw_value: str) -> float | None:
-    """Extract a float from a raw total string supporting Arabic-Indic and Western digits."""
+    """Parse one complete raw total; ambiguous or malformed amounts fail closed.
+
+    ASCII comma + three digits keeps the legacy thousands convention only
+    for valid grouping. A single dot remains decimal; repeated dot groups or
+    dot grouping followed by a decimal comma are explicitly admitted. Arabic
+    thousands/decimal marks are distinct and must not mix with ASCII marks.
+    """
     normalized = raw_value.translate(_ARABIC_INDIC_MAP)
-    match = _NUMBER_RE.search(normalized)
-    if not match:
+    if any(ch.isdecimal() and ch not in "0123456789" for ch in normalized):
+        return None
+    matches = _NUMBER_RE.finditer(normalized)
+    match = next(matches, None)
+    if match is None or next(matches, None) is not None:
+        return None
+    # Do not accept the tail of a malformed sign or separator run, nor an
+    # amount embedded in an unsupported Unicode decimal digit sequence.
+    if match.start() and (
+        normalized[match.start() - 1] in _NUMBER_EDGE
+        or normalized[match.start() - 1].isdecimal()
+    ):
+        return None
+    if match.end() < len(normalized) and (
+        normalized[match.end()] in _NUMBER_EDGE
+        or normalized[match.end()].isdecimal()
+    ):
+        return None
+    prefix, suffix = normalized[:match.start()], normalized[match.end():]
+    if not _valid_total_label(prefix) or not _valid_total_label(suffix):
+        return None
+    # An adjacent E/e may be an incomplete exponent, not a currency label.
+    # Preserve normal attached uppercase currency codes (e.g. 123EUR).
+    if suffix.startswith(("e", "E")) and not re.match(r"^[A-Z]{3}(?:\s|$)", suffix):
+        return None
+    if re.search(r"(?<![A-Za-z])[eE](?![A-Za-z])", prefix + " " + suffix):
         return None
     token = match.group(0)
-    if "," in token and "." in token:
+    if len(token) > 128:
+        return None
+    if "٫" in token or "٬" in token:
+        if not _ARABIC_NUMBER_RE.fullmatch(token):
+            return None
+        token = token.replace("٬", "").replace("٫", ".")
+    elif _ASCII_PLAIN_RE.fullmatch(token):
+        pass
+    elif _ASCII_COMMA_GROUP_RE.fullmatch(token):
         token = token.replace(",", "")
-    elif "," in token:
-        parts = token.split(",")
-        token = token.replace(",", "") if len(parts[-1]) == 3 else token.replace(",", ".")
+    elif _ASCII_DOT_GROUP_RE.fullmatch(token):
+        token = token.replace(".", "").replace(",", ".")
+    elif _ASCII_DOT_INTEGER_RE.fullmatch(token):
+        token = token.replace(".", "")
+    elif _ASCII_COMMA_DECIMAL_RE.fullmatch(token):
+        # Three trailing digits without valid thousands grouping are
+        # ambiguous, except a conventional zero integer decimal.
+        whole, fraction = token.split(",")
+        if len(fraction) == 3 and whole.lstrip("+-") != "0":
+            return None
+        token = token.replace(",", ".")
+    else:
+        return None
     try:
         value = float(token)
     except ValueError:
