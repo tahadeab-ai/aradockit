@@ -6,7 +6,6 @@ import com.tahadeab.aradockit.AraDocPrompts
 import com.tahadeab.aradockit.BackendResponse
 import com.tahadeab.aradockit.InferenceBackend
 import java.io.File
-import java.util.concurrent.TimeUnit
 import kotlin.math.max
 
 /**
@@ -38,15 +37,10 @@ class OnDeviceLlamaRunner(
             "Download Q4_K_M and mmproj-f16 first in Models tab."
         }
 
-        val tmpDir = File(cacheDir, "infer").apply { mkdirs() }
-        val imageFile = File(tmpDir, "input_${System.currentTimeMillis()}.jpg")
-        imageFile.writeBytes(imageBytes)
-
         val threads = max(2, minOf(Runtime.getRuntime().availableProcessors() - 1, 6))
         val fullPrompt = "${AraDocPrompts.SYSTEM_PROMPT}\n\n$prompt"
-
-        val start = System.nanoTime()
-        val process = try {
+        require(timeoutSeconds in 1..3_600L)
+        val output = OwnedInferenceProcess(timeoutSeconds * 1000L).run(cacheDir, imageBytes) { imageFile ->
             ProcessBuilder(
                 binaryFile.absolutePath,
                 "-m", modelFile.absolutePath,
@@ -60,28 +54,8 @@ class OnDeviceLlamaRunner(
             )
                 .redirectErrorStream(false)
                 .start()
-        } catch (e: Exception) {
-            imageFile.delete()
-            throw e
         }
-
-        try {
-            val stdout = process.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            val finished = process.waitFor(timeoutSeconds, TimeUnit.SECONDS)
-            if (!finished) {
-                process.destroyForcibly()
-                throw IllegalStateException("llama.cpp inference timed out after ${timeoutSeconds}s")
-            }
-            val exitCode = process.exitValue()
-            if (exitCode != 0 && stdout.isBlank()) {
-                val stderr = process.errorStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-                throw IllegalStateException("llama.cpp exited with code $exitCode: ${stderr.take(240)}")
-            }
-            val latencyMs = (System.nanoTime() - start) / 1_000_000.0
-            return BackendResponse(rawText = stdout.trim(), backend = name, latencyMs = latencyMs)
-        } finally {
-            imageFile.delete()
-        }
+        return BackendResponse(rawText = output.text, backend = name, latencyMs = output.latencyMs)
     }
 
     companion object {
