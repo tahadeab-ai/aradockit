@@ -3,19 +3,19 @@ name: AraDocKit fresh official Temurin sample JVM qualification
 # Isolated qualification only; ordinary PR11 and APK HOLD remain unchanged.
 on:
   push:
-    branches: ['qual/aradockit-fresh-temurin-1b6cf583-v2']
+    branches: ['qual/aradockit-fresh-temurin-5a5832a2-v3']
     paths: ['.github/workflows/aradockit-fresh-temurin-qualification.yml']
 
 permissions:
   contents: read
 
 concurrency:
-  group: aradockit-fresh-temurin-1b6cf583-v2
+  group: aradockit-fresh-temurin-5a5832a2-v3
   cancel-in-progress: false
 
 jobs:
   android-jvm:
-    if: github.repository == 'tahadeab-ai/aradockit' && github.event_name == 'push' && github.ref == 'refs/heads/qual/aradockit-fresh-temurin-1b6cf583-v2' && github.run_attempt == '1' && github.actor == 'tahadeab-ai' && github.actor_id == '298242713' && github.event.sender.login == 'tahadeab-ai' && github.event.sender.id == 298242713
+    if: github.repository == 'tahadeab-ai/aradockit' && github.event_name == 'push' && github.ref == 'refs/heads/qual/aradockit-fresh-temurin-5a5832a2-v3' && github.run_attempt == '1' && github.actor == 'tahadeab-ai' && github.actor_id == '298242713' && github.event.sender.login == 'tahadeab-ai' && github.event.sender.id == 298242713
     runs-on: ubuntu-24.04
     timeout-minutes: 32
     steps:
@@ -34,10 +34,11 @@ jobs:
           umask 077
           tested="$(git rev-parse HEAD)"
           test "$tested" = "$GITHUB_SHA"
-          base='1b6cf5835882f9001039936ec98b6703aaf49d0a'
+          base='5a5832a21292de0347055cd952295a532ed4a137'
           test "$(git show -s --format=%P HEAD)" = "$base"
-          test "$(git rev-parse "$base^{tree}")" = 'df98c84a54597f76526ad2a8f350763e0e3bd47e'
-          expected_delta="$(printf 'A\t%s\n' '.github/qualification/adoptium-release-key.asc' '.github/qualification/aradockit_fresh_jdk.py' '.github/workflows/aradockit-fresh-temurin-qualification.yml' | LC_ALL=C sort)"
+          test "$(git rev-parse "$base^{tree}")" = '9338fd131c17c2b3dd2ff759a35e6784ad489d1a'
+          expected_delta="$(printf 'M\t%s' '.github/workflows/aradockit-fresh-temurin-qualification.yml')"
+          test "$(git rev-parse "$base:.github/workflows/aradockit-fresh-temurin-qualification.yml")" = fec1563a868622404b60f34a4bf50f6f31434bd9
           actual_delta="$(git diff-tree --no-commit-id --name-status --no-renames -r "$base" HEAD | LC_ALL=C sort)"
           test "$actual_delta" = "$expected_delta"
           test "$(git rev-parse HEAD:.github/workflows/android-jvm.yml)" = 61883761190f9ab397b313dae5fdf908d0f979c5
@@ -52,10 +53,15 @@ jobs:
           assert os.environ["GITHUB_RUN_ATTEMPT"]=="1" and os.environ["GITHUB_ACTOR_ID"]=="298242713"
           assert event["created"] is True and event["deleted"] is False and event["forced"] is False
           assert event["before"]=="0"*40 and event["after"]==os.environ["GITHUB_SHA"]
-          assert event["ref"]=="refs/heads/qual/aradockit-fresh-temurin-1b6cf583-v2" and event["sender"]["login"]=="tahadeab-ai" and event["sender"]["id"]==298242713
+          assert event["ref"]=="refs/heads/qual/aradockit-fresh-temurin-5a5832a2-v3" and event["sender"]["login"]=="tahadeab-ai" and event["sender"]["id"]==298242713
           assert os.environ["GITHUB_WORKFLOW_SHA"]==os.environ["GITHUB_SHA"]
-          assert os.environ["GITHUB_WORKFLOW_REF"]=="tahadeab-ai/aradockit/.github/workflows/aradockit-fresh-temurin-qualification.yml@refs/heads/qual/aradockit-fresh-temurin-1b6cf583-v2"
+          assert os.environ["GITHUB_WORKFLOW_REF"]=="tahadeab-ai/aradockit/.github/workflows/aradockit-fresh-temurin-qualification.yml@refs/heads/qual/aradockit-fresh-temurin-5a5832a2-v3"
           PY
+          test -f '.github/workflows/aradockit-fresh-temurin-qualification.yml'
+          test ! -L '.github/workflows/aradockit-fresh-temurin-qualification.yml'
+          workflow_blob="$(git rev-parse HEAD:.github/workflows/aradockit-fresh-temurin-qualification.yml)"
+          workflow_raw="$(git hash-object --no-filters '.github/workflows/aradockit-fresh-temurin-qualification.yml')"
+          test "$workflow_raw" = "$workflow_blob"
           status="$(git status --porcelain --untracked-files=all --ignored=matching)"
           test -z "$status"
           hold="$(git rev-parse HEAD:.github/workflows/android-apk.yml)"
@@ -280,23 +286,37 @@ jobs:
                       seenTest.add(task.path)
                   }
                   if (task.path in kotlinPaths) {
-                      // Kotlin 2.0.21 exact source: KotlinCompile passes
-                      // defaultKotlinJavaToolchain.get().buildJvm.get().javaHome
-                      // to runJvmCompilerAsync. Internal getter is JVM-mangled;
-                      // permit only that unique exact class/member family.
+                      // Official Kotlin 2.0.21 compiled Gradle85 variant metadata
+                      // was verified in the static accessor diagnostic. The public
+                      // provider is the same default toolchain provider cast; the
+                      // exact internal buildJvm getter is JVM-mangled.
                       def compileClass = Class.forName('org.jetbrains.kotlin.gradle.tasks.KotlinCompile', false, task.class.classLoader)
-                      requireExact(compileClass.isInstance(task))
-                      def toolchain = task.getDefaultKotlinJavaToolchain().get()
+                      def usesToolchainClass = Class.forName('org.jetbrains.kotlin.gradle.tasks.UsesKotlinJavaToolchain', false, task.class.classLoader)
+                      requireExact(compileClass.isInstance(task) && usesToolchainClass.isInstance(task))
+                      def publicGetterName = 'getKotlinJavaToolchainProvider'
+                      requireExact(compileClass.declaredMethods.count { it.name == publicGetterName } == 1)
+                      def publicGetter = compileClass.getDeclaredMethod(publicGetterName, new Class[0])
+                      def requireProviderGetter = { method ->
+                          requireExact(method.parameterCount == 0 &&
+                              method.returnType == org.gradle.api.provider.Provider &&
+                              java.lang.reflect.Modifier.isPublic(method.modifiers) &&
+                              !java.lang.reflect.Modifier.isStatic(method.modifiers) &&
+                              !java.lang.reflect.Modifier.isAbstract(method.modifiers))
+                      }
+                      requireProviderGetter(publicGetter)
+                      def provider = publicGetter.invoke(task, new Object[0])
+                      requireExact(provider instanceof org.gradle.api.provider.Provider)
+                      def toolchain = provider.get()
                       def toolchainClass = Class.forName('org.jetbrains.kotlin.gradle.tasks.DefaultKotlinJavaToolchain', false, task.class.classLoader)
                       requireExact(toolchainClass.isInstance(toolchain))
-                      def methods = toolchainClass.declaredMethods.findAll { method ->
-                          method.name ==~ /getBuildJvm\$[A-Za-z0-9_]+/ &&
-                              method.parameterCount == 0 &&
-                              org.gradle.api.provider.Provider.isAssignableFrom(method.returnType) &&
-                              java.lang.reflect.Modifier.isPublic(method.modifiers)
-                      }
-                      requireExact(methods.size() == 1)
-                      def selected = methods[0].invoke(toolchain).get()
+                      // Single-quoted literal: no Groovy dollar interpolation.
+                      def buildJvmGetterName = 'getBuildJvm$kotlin_gradle_plugin_common'
+                      requireExact(toolchainClass.declaredMethods.count { it.name == buildJvmGetterName } == 1)
+                      def buildJvmGetter = toolchainClass.getDeclaredMethod(buildJvmGetterName, new Class[0])
+                      requireProviderGetter(buildJvmGetter)
+                      def jvmProvider = buildJvmGetter.invoke(toolchain, new Object[0])
+                      requireExact(jvmProvider instanceof org.gradle.api.provider.Provider)
+                      def selected = jvmProvider.get()
                       requireExact(selected.class.name == 'org.gradle.internal.jvm.Jvm')
                       requireExact(selected.javaHome.canonicalFile == home && selected.javaExecutable.canonicalFile == javaExecutable)
                       seenKotlin.add(task.path)
@@ -304,6 +324,7 @@ jobs:
               }
               requireExact(seenKotlin == kotlinPaths && seenJava == javaPaths &&
                   seenTest == ([':sample-app:testDebugUnitTest'] as Set))
+              println('ARADOCKIT_SAMPLE_JVM_EXACT_KOTLIN_PUBLIC_INTERNAL_ACCESSORS_PASS kotlin=3')
               println('ARADOCKIT_SAMPLE_JVM_EXACT_COMPILER_TEST_LAUNCHERS_PASS kotlin=3 java=3 test=1')
               println('ARADOCKIT_SAMPLE_JVM_TASK_GRAPH_PASS tasks=' + actual.size())
           }
@@ -380,6 +401,11 @@ jobs:
           test "$tested" = "$GITHUB_SHA"
           git diff --quiet --exit-code
           git diff --cached --quiet --exit-code
+          test -f '.github/workflows/aradockit-fresh-temurin-qualification.yml'
+          test ! -L '.github/workflows/aradockit-fresh-temurin-qualification.yml'
+          workflow_blob="$(git rev-parse HEAD:.github/workflows/aradockit-fresh-temurin-qualification.yml)"
+          workflow_raw="$(git hash-object --no-filters '.github/workflows/aradockit-fresh-temurin-qualification.yml')"
+          test "$workflow_raw" = "$workflow_blob"
           status="$(git status --porcelain --untracked-files=all --ignored=matching)"
           export ARADOCKIT_FINAL_STATUS="$status"
           /usr/bin/python3 -B -I - <<'PY'
