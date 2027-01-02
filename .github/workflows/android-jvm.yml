@@ -1,0 +1,310 @@
+name: Android sample-app JVM CI
+
+# General CI already runs :aradockit-core:test. This lane adds the previously
+# missing sample-app JVM tests without performing a release or duplicating core tests.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - '.github/workflows/android-jvm.yml'
+      - '.github/workflows/android-apk.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - '.github/workflows/android-jvm.yml'
+      - '.github/workflows/android-apk.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aradockit-sample-jvm-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android-jvm:
+    if: github.repository == 'tahadeab-ai/aradockit' && (github.event_name == 'push' || github.event_name == 'pull_request')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+          submodules: false
+          lfs: false
+      - name: Verify tested source and isolate working caches
+        id: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          tested="$(git rev-parse HEAD)"
+          test "$tested" = "$GITHUB_SHA"
+          status="$(git status --porcelain --untracked-files=all --ignored=matching)"
+          test -z "$status"
+          hold="$(git rev-parse HEAD:.github/workflows/android-apk.yml)"
+          test "$hold" = 3166b49b3c9782f0fc5ec348a2732e1b29269227
+          for name in KEYSTORE_PATH KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD ARADOCKIT_KEYSTORE_B64 ARADOCKIT_KEYSTORE_PASSWORD ARADOCKIT_KEY_ALIAS ARADOCKIT_KEY_PASSWORD; do
+            test -z "${!name:-}"
+          done
+          test ! -e android/sample-app/build
+          test ! -L android/sample-app/build
+          test ! -e android/aradockit-core/build
+          test ! -L android/aradockit-core/build
+          test ! -e android/sample-app/src/main/jniLibs
+          test ! -L android/sample-app/src/main/jniLibs
+          python3 -B -I - <<'PY'
+          import os,subprocess
+          from pathlib import Path
+          rows=subprocess.check_output(["git","ls-files","-z"]).split(b"\0")
+          forbidden={".apk",".gguf",".onnx",".tflite",".safetensors",".so",".bin"}
+          if any(Path(os.fsdecode(p)).suffix.lower() in forbidden or b"/jnilibs/" in p.lower() for p in rows if p):
+              raise RuntimeError("ARADOCKIT_SAMPLE_JVM_UNEXPECTED_NATIVE_OR_MODEL_INPUT")
+          PY
+          root="$(mktemp -d "$RUNNER_TEMP/aradockit-sample-jvm.XXXXXXXX")"
+          test -d "$root"
+          test ! -L "$root"
+          test "$(stat -c '%a' "$root")" = 700
+          mkdir -m 700 "$root/gradle-home" "$root/project-cache" "$root/kotlin-cache" "$root/java-tmp"
+          printf 'ARADOCKIT_JVM_ROOT=%s\nGRADLE_USER_HOME=%s\n' "$root" "$root/gradle-home" >> "$GITHUB_ENV"
+          printf 'ARADOCKIT_SAMPLE_JVM_TESTED_COMMIT=%s\n' "$tested"
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '17.0.21+2'
+          architecture: x64
+          check-latest: false
+          verify-signature: true
+          cache-jdk: false
+          overwrite-settings: false
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
+        with:
+          gradle-version: '8.10.2'
+          cache-disabled: true
+          dependency-graph: disabled
+          build-scan-publish: false
+          develocity-injection-enabled: false
+          add-job-summary: never
+          add-job-summary-as-pr-comment: never
+      - name: Verify Gradle distribution and hosted SDK inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          java_path="$(command -v java)"
+          gradle_path="$(command -v gradle)"
+          export ARADOCKIT_JAVA_PATH="$java_path" ARADOCKIT_GRADLE_PATH="$gradle_path"
+          python3 -B -I - <<'PY'
+          import hashlib,os,stat,subprocess,zipfile
+          from pathlib import Path,PurePosixPath
+          def need(ok):
+              if not ok: raise RuntimeError("ARADOCKIT_SAMPLE_JVM_TOOLCHAIN_HOLD")
+          root=Path(os.environ["RUNNER_TEMP"]).resolve(strict=True)/".gradle-actions/gradle-installations"
+          archive=root/"downloads/gradle-8.10.2-bin.zip"
+          installation=root/"installs/gradle-8.10.2"
+          def regular(p):
+              s=p.lstat()
+              need(stat.S_ISREG(s.st_mode) and p.resolve(strict=True)==p and s.st_uid==os.getuid())
+              return s
+          def digest(stream):
+              h=hashlib.sha256()
+              for chunk in iter(lambda:stream.read(1048576),b""): h.update(chunk)
+              return h.hexdigest()
+          need(regular(archive).st_size==136715430)
+          with archive.open("rb") as f:
+              need(digest(f)=="31c55713e40233a8303827ceb42ca48a47267a0ad4bab9177123121e71524c26")
+          need(installation.resolve(strict=True)==installation and stat.S_ISDIR(installation.lstat().st_mode))
+          expected=set()
+          with zipfile.ZipFile(archive) as z:
+              infos=z.infolist()
+              need(0<len(infos)<=2048 and sum(i.file_size for i in infos)<=536870912)
+              seen=set()
+              for i in infos:
+                  raw=i.filename.rstrip("/")
+                  p=PurePosixPath(raw)
+                  need(raw not in seen and bool(p.parts) and p.parts[0]=="gradle-8.10.2"
+                       and not p.is_absolute() and ".." not in p.parts and p.as_posix()==raw and "\\" not in raw)
+                  seen.add(raw)
+                  relative=PurePosixPath(*p.parts[1:])
+                  target=installation.joinpath(*relative.parts)
+                  if i.is_dir():
+                      need(target.resolve(strict=True)==target and stat.S_ISDIR(target.lstat().st_mode))
+                      continue
+                  need(bool(relative.parts) and (i.external_attr>>16)&0o170000 in (0,stat.S_IFREG))
+                  need(regular(target).st_size==i.file_size)
+                  with z.open(i) as a,target.open("rb") as b:
+                      need(digest(a)==digest(b))
+                  expected.add(relative.as_posix())
+          actual=set()
+          def walk_error(exc): raise exc
+          for directory,dirs,files in os.walk(installation,followlinks=False,onerror=walk_error):
+              for name in dirs:
+                  d=Path(directory)/name
+                  need(d.resolve(strict=True)==d and stat.S_ISDIR(d.lstat().st_mode))
+              for name in files:
+                  p=Path(directory)/name
+                  regular(p)
+                  actual.add(p.relative_to(installation).as_posix())
+          need(actual==expected and Path(os.environ["ARADOCKIT_GRADLE_PATH"]).resolve(strict=True)==installation/"bin/gradle")
+          java=Path(os.environ["ARADOCKIT_JAVA_PATH"]).resolve(strict=True)
+          need(java==(Path(os.environ["JAVA_HOME"])/"bin/java").resolve(strict=True))
+          proc=subprocess.run([str(java),"-XshowSettings:properties","-version"],capture_output=True,timeout=15,check=True)
+          rows=(proc.stdout+proc.stderr).decode("utf-8",errors="strict").splitlines()
+          need(sum(x.strip()=="java.runtime.version = 17.0.21+2" for x in rows)==1)
+          need(sum(x.strip()=="java.vendor = Eclipse Adoptium" for x in rows)==1)
+          sdk=Path(os.environ["ANDROID_HOME"]).resolve(strict=True)
+          platform=sdk/"platforms/android-35/android.jar"
+          tools=sdk/"build-tools/34.0.0/aapt2"
+          need(platform.is_file() and tools.is_file() and os.access(tools,os.X_OK))
+          print("ARADOCKIT_SAMPLE_JVM_TOOLCHAIN nominal_sdk=35 build_tools=34.0.0 temurin=17.0.21+2 gradle=8.10.2 distribution_sha256_verified=1")
+          PY
+          version="$(gradle --version)"
+          grep -Fxq 'Gradle 8.10.2' <<< "$version"
+      - name: Run sample-app JVM tests only
+        id: tests
+        shell: bash
+        working-directory: android
+        run: |
+          set -euo pipefail
+          umask 077
+          root="$ARADOCKIT_JVM_ROOT"
+          for name in KEYSTORE_PATH KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD ARADOCKIT_KEYSTORE_B64 ARADOCKIT_KEYSTORE_PASSWORD ARADOCKIT_KEY_ALIAS ARADOCKIT_KEY_PASSWORD; do
+            test -z "${!name:-}"
+          done
+          test ! -e "$root/jvm-only.init.gradle"
+          test ! -L "$root/jvm-only.init.gradle"
+          # Check actual Gradle task graph against the previously observed AGP 8.7.3
+          # sample-app JVM graph. This is not a sandbox for untrusted build scripts.
+          cat > "$root/jvm-only.init.gradle" <<'GRADLE'
+          gradle.taskGraph.whenReady { graph ->
+              def allowed = [
+                  ':aradockit-core:checkKotlinGradlePluginConfigurationErrors',
+                  ':aradockit-core:processResources',
+                  ':sample-app:checkKotlinGradlePluginConfigurationErrors',
+                  ':sample-app:preBuild',
+                  ':sample-app:preDebugBuild',
+                  ':sample-app:generateDebugBuildConfig',
+                  ':aradockit-core:compileKotlin',
+                  ':aradockit-core:compileJava',
+                  ':aradockit-core:classes',
+                  ':sample-app:checkDebugAarMetadata',
+                  ':aradockit-core:jar',
+                  ':sample-app:generateDebugResValues',
+                  ':sample-app:mapDebugSourceSetPaths',
+                  ':sample-app:generateDebugResources',
+                  ':sample-app:packageDebugResources',
+                  ':sample-app:mergeDebugResources',
+                  ':sample-app:createDebugCompatibleScreenManifests',
+                  ':sample-app:extractDeepLinksDebug',
+                  ':sample-app:parseDebugLocalResources',
+                  ':sample-app:processDebugMainManifest',
+                  ':sample-app:processDebugManifest',
+                  ':sample-app:processDebugManifestForPackage',
+                  ':sample-app:javaPreCompileDebug',
+                  ':sample-app:preDebugUnitTestBuild',
+                  ':sample-app:javaPreCompileDebugUnitTest',
+                  ':sample-app:processDebugResources',
+                  ':sample-app:compileDebugKotlin',
+                  ':sample-app:compileDebugJavaWithJavac',
+                  ':sample-app:processDebugJavaRes',
+                  ':sample-app:bundleDebugClassesToRuntimeJar',
+                  ':sample-app:bundleDebugClassesToCompileJar',
+                  ':sample-app:compileDebugUnitTestKotlin',
+                  ':sample-app:compileDebugUnitTestJavaWithJavac',
+                  ':sample-app:processDebugUnitTestJavaRes',
+                  ':sample-app:testDebugUnitTest',
+              ] as Set
+              def actual = graph.allTasks.collect { it.path } as Set
+              if (!actual.contains(':sample-app:testDebugUnitTest') || !allowed.containsAll(actual)) {
+                  throw new GradleException('ARADOCKIT_SAMPLE_JVM_TASK_GRAPH_HOLD')
+              }
+              println('ARADOCKIT_SAMPLE_JVM_TASK_GRAPH_PASS tasks=' + actual.size())
+          }
+          GRADLE
+          export TMPDIR="$root/java-tmp"
+          # No :aradockit-core:test, assemble, APK signing, JNI build or release
+          # tasks. Only ordinary Java/Kotlin and Android resource compilation;
+          # Maven/Google plugin dependency resolution remains normal CI network.
+          timeout --signal=TERM --kill-after=30s 780s gradle :sample-app:testDebugUnitTest \
+            --init-script "$root/jvm-only.init.gradle" --no-daemon --no-build-cache --no-scan --rerun-tasks --console=plain \
+            --project-cache-dir "$root/project-cache" -Pkotlin.project.persistent.dir="$root/kotlin-cache" \
+            -Pkotlin.compiler.execution.strategy=in-process -Pandroid.builder.sdkDownload=false
+          python3 -B -I - <<'PY'
+          import stat,xml.etree.ElementTree as ET
+          from pathlib import Path
+          def need(ok):
+              if not ok: raise RuntimeError("ARADOCKIT_SAMPLE_JVM_REPORT_HOLD")
+          directory=Path("sample-app/build/test-results/testDebugUnitTest")
+          need(directory.is_dir() and directory.resolve(strict=True)==directory.absolute())
+          paths=sorted(directory.glob("TEST-*.xml"))
+          need(1<=len(paths)<=512)
+          mandatory={
+              ("com.tahadeab.aradockit.app.AppUpdateCheckerTest","semVerComparison"),
+              ("com.tahadeab.aradockit.app.AppUpdateCheckerTest","parseReleaseJsonExtractsApkAsset"),
+              ("com.tahadeab.aradockit.app.HistoryRepositoryTest","saveListDeleteAndClearAll"),
+              ("com.tahadeab.aradockit.app.HistoryRepositoryTest","csvExportQuotesCommasAndIncludesMetadata"),
+              ("com.tahadeab.aradockit.app.ModelDownloadManagerTest","httpRangeResumeAndSha256VerificationPass"),
+              ("com.tahadeab.aradockit.app.ModelDownloadManagerTest","sha256MismatchDeletesPartFileAndReportsError"),
+          }
+          seen_suites=set()
+          seen_cases=set()
+          for path in paths:
+              info=path.lstat()
+              need(stat.S_ISREG(info.st_mode) and path.resolve(strict=True)==path.absolute() and 0<info.st_size<=2097152)
+              raw=path.read_bytes()
+              need(len(raw)==info.st_size and b"<!DOCTYPE" not in raw and b"<!ENTITY" not in raw)
+              suite=ET.fromstring(raw)
+              klass=suite.get("name")
+              need(suite.tag=="testsuite" and bool(klass) and klass not in seen_suites and path.name=="TEST-"+klass+".xml")
+              seen_suites.add(klass)
+              need(all(suite.get(k)=="0" for k in ("failures","errors","skipped")))
+              cases=suite.findall("testcase")
+              need(len(cases)>0 and suite.get("tests")==str(len(cases)) and
+                   len(list(suite.iter("testcase")))==len(cases) and
+                   not any(x.tag in ("failure","error","skipped") for x in suite.iter()))
+              for case in cases:
+                  pair=(case.get("classname"),case.get("name"))
+                  need(pair[0]==klass and bool(pair[1]) and pair not in seen_cases)
+                  seen_cases.add(pair)
+          need(mandatory<=seen_cases)
+          for klass,name in sorted(mandatory):
+              print("ARADOCKIT_SAMPLE_JVM_BASELINE_PASS "+klass+"#"+name)
+          print("ARADOCKIT_SAMPLE_JVM_PASS module=sample tests="+str(len(seen_cases))+" suites="+str(len(seen_suites)))
+          PY
+      - name: Verify unchanged source and no release artifacts
+        if: always() && steps.source.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          tested="$(git rev-parse HEAD)"
+          test "$tested" = "$GITHUB_SHA"
+          git diff --quiet --exit-code
+          git diff --cached --quiet --exit-code
+          status="$(git status --porcelain --untracked-files=all --ignored=matching)"
+          export ARADOCKIT_FINAL_STATUS="$status"
+          python3 -B -I - <<'PY'
+          import os,stat
+          from pathlib import Path
+          def need(ok):
+              if not ok: raise RuntimeError("ARADOCKIT_SAMPLE_JVM_SOURCE_ARTIFACT_HOLD")
+          status=set(os.environ["ARADOCKIT_FINAL_STATUS"].splitlines())
+          need(status <= {"!! android/build/","!! android/aradockit-core/build/","!! android/sample-app/build/"})
+          for p in (Path("android/sample-app/build/outputs/apk"),Path("android/sample-app/src/main/jniLibs")):
+              need(not p.exists() and not p.is_symlink())
+          forbidden={".apk",".gguf",".onnx",".tflite",".safetensors",".so"}
+          # Gradle/JUnit produce ordinary results.bin/caches; only model/native/APK suffixes are denied here.
+          def walk_error(exc): raise exc
+          for directory,dirs,files in os.walk("android",followlinks=False,onerror=walk_error):
+              for name in dirs:
+                  p=Path(directory)/name
+                  need(not p.is_symlink() and name.lower()!="jnilibs")
+              for name in files:
+                  p=Path(directory)/name
+                  need(not p.is_symlink() and p.suffix.lower() not in forbidden)
+          print("ARADOCKIT_SAMPLE_JVM_SOURCE_AND_ARTIFACT_GUARD_PASS")
+          PY
+          test "${{ steps.tests.outcome }}" = success
+          echo ARADOCKIT_SAMPLE_JVM_QUALIFIED
