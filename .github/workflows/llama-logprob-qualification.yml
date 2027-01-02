@@ -1,0 +1,218 @@
+name: Python Llama token logprob isolated qualification
+
+on:
+  push:
+    branches: ['qual/python-llama-logprob-0416e946-v2']
+    paths: ['.github/workflows/llama-logprob-qualification.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  qualify:
+    if: github.event_name == 'push' && github.run_attempt == '1' && github.repository == 'tahadeab-ai/aradockit' && github.ref == 'refs/heads/qual/python-llama-logprob-0416e946-v2' && github.event.sender.login == github.repository_owner && github.event.sender.id == 298242713
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: python-llama-logprob-0416e946-v2
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Admit exact first-push owner candidate and source pins
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B -I - <<'PY'
+          import json,os,stat,subprocess
+          from pathlib import Path
+          def git(*args):
+              return subprocess.check_output(["git",*args],text=True).strip()
+          def need(ok):
+              if not ok: raise ValueError("Ara logprob exact source HOLD")
+          base="0416e94617fd25f8d9db05e2729b3e82e6fe4cd7"
+          branch="refs/heads/qual/python-llama-logprob-0416e946-v2"
+          workflow=".github/workflows/llama-logprob-qualification.yml"
+          head=git("rev-parse","HEAD")
+          event=json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
+          need(head==os.environ["GITHUB_SHA"] and git("rev-list","--parents","-n","1","HEAD")==f"{head} {base}")
+          need(event.get("before")=="0"*40 and event.get("after")==head and event.get("created") is True and event.get("deleted") is False and event.get("ref")==branch)
+          need(event.get("sender",{}).get("login")=="tahadeab-ai" and event.get("sender",{}).get("id")==298242713)
+          need(os.environ["GITHUB_REF"]==branch and os.environ["GITHUB_REPOSITORY"]=="tahadeab-ai/aradockit" and os.environ["GITHUB_EVENT_NAME"]=="push" and os.environ["GITHUB_RUN_ATTEMPT"]=="1")
+          need(os.environ["GITHUB_WORKFLOW_SHA"]==head and os.environ["GITHUB_WORKFLOW_REF"]=="tahadeab-ai/aradockit/"+workflow+"@"+branch)
+          allowed={"src/aradockit/backends/llama_server.py":"M","tests/test_client_backends_cli.py":"M",".github/workflows/llama-logprob-qualification.yml":"A"}
+          before={".github/workflows/ci.yml":"ea3dab3acda82fce14c56def35515aacc0e41cef","pyproject.toml":"570ab3c7d43fc65934748e73719f012b910bbeba","src/aradockit/__init__.py":"f1f92f6c74afd0f2cce6619752fb6929d585fcf7","src/aradockit/backends/__init__.py":"4ab37750a456602097fee7ef9267d234e917e71f","src/aradockit/backends/base.py":"94fb4df2582a0374f3589ac4cb42783ea4d92edf","src/aradockit/backends/llama_server.py":"42580f375e34c993224ffb4a34cb76d687561946","src/aradockit/backends/mock.py":"8be2c2d8b0e130a9dc956db2087d3ea4c0bcb1a0","src/aradockit/backends/ollama.py":"82f41f350753d776acd659577a8395097c4b7d34","src/aradockit/calibration.py":"a74bf2c1844fc940f5d837f0420b3ff37b7e425f","src/aradockit/cli.py":"f032cba42d5179b795b139c9fcb22743bb8c3ac4","src/aradockit/client.py":"54781004c38d85244ac95771d42244804e408225","src/aradockit/models.py":"0b41cf8f37f96351797618785416808bef611414","src/aradockit/preprocess.py":"e1a32b21d436c61c321d6db05ad9bba412eb79c1","src/aradockit/prompts.py":"62824bf55dfcb14c37784585d2e5d1361ec60960","src/aradockit/schema.py":"534919174f3caa252b0d18bfa8e1ef872a0cb0a8","tests/test_calibration.py":"bb50be79fffa24e943a3b922e4fc0a5501a2c717","tests/test_client_backends_cli.py":"878f445aeb7bb3ebbdec032beac45fde512ec76e","tests/test_preprocess.py":"c8643518e512f377d50c5060a2d4d8a2519f78e5","tests/test_schema_and_prompts.py":"2eedd3b7d7e0e235d93ad4dea604d51c788a5047","tests/test_calibration_metadata.py":"233771efab911b1d82a1785fbae88563243735ff"}
+          after={".github/workflows/ci.yml":"ea3dab3acda82fce14c56def35515aacc0e41cef","pyproject.toml":"570ab3c7d43fc65934748e73719f012b910bbeba","src/aradockit/__init__.py":"f1f92f6c74afd0f2cce6619752fb6929d585fcf7","src/aradockit/backends/__init__.py":"4ab37750a456602097fee7ef9267d234e917e71f","src/aradockit/backends/base.py":"94fb4df2582a0374f3589ac4cb42783ea4d92edf","src/aradockit/backends/llama_server.py":"769309fed90232c4b5a52d38651683642250a9fe","src/aradockit/backends/mock.py":"8be2c2d8b0e130a9dc956db2087d3ea4c0bcb1a0","src/aradockit/backends/ollama.py":"82f41f350753d776acd659577a8395097c4b7d34","src/aradockit/calibration.py":"a74bf2c1844fc940f5d837f0420b3ff37b7e425f","src/aradockit/cli.py":"f032cba42d5179b795b139c9fcb22743bb8c3ac4","src/aradockit/client.py":"54781004c38d85244ac95771d42244804e408225","src/aradockit/models.py":"0b41cf8f37f96351797618785416808bef611414","src/aradockit/preprocess.py":"e1a32b21d436c61c321d6db05ad9bba412eb79c1","src/aradockit/prompts.py":"62824bf55dfcb14c37784585d2e5d1361ec60960","src/aradockit/schema.py":"534919174f3caa252b0d18bfa8e1ef872a0cb0a8","tests/test_calibration.py":"bb50be79fffa24e943a3b922e4fc0a5501a2c717","tests/test_client_backends_cli.py":"1db5b91da97f3c00c81a040823ce1b0a544d06fa","tests/test_preprocess.py":"c8643518e512f377d50c5060a2d4d8a2519f78e5","tests/test_schema_and_prompts.py":"2eedd3b7d7e0e235d93ad4dea604d51c788a5047","tests/test_calibration_metadata.py":"233771efab911b1d82a1785fbae88563243735ff"}
+          need(len(allowed)==3 and len(before)==20 and len(after)==20)
+          need(sorted(git("diff","--name-status","--no-renames",base,"HEAD").splitlines())==sorted(v+"\t"+k for k,v in allowed.items()))
+          for path,digest in before.items():
+              need(git("rev-parse",base+":"+path)==digest)
+          for path,status in allowed.items():
+              if status=="A": need(not git("ls-tree",base,path))
+          for path,digest in after.items():
+              need(stat.S_ISREG(Path(path).lstat().st_mode) and git("rev-parse","HEAD:"+path)==digest and git("hash-object","--no-filters",path)==digest)
+          need(stat.S_ISREG(Path(workflow).lstat().st_mode) and git("hash-object","--no-filters",workflow)==git("rev-parse","HEAD:"+workflow))
+          need(not git("status","--porcelain"))
+          tracked=git("ls-files").splitlines()
+          need(not any(p.lower().endswith((".gguf",".safetensors",".pth",".pt",".onnx")) for p in tracked))
+          print("ARA_LOGPROB_EXACT_SOURCE_PASS paths=3 parent=20 post=20")
+          PY
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.11.18'
+      - name: Fresh exact previously observed Python dependency versions
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$RUNNER_TEMP/ara-llama-logprob"
+          test ! -e "$work"
+          test ! -L "$work"
+          mkdir -m 700 "$work"
+          mkdir -m 700 "$work/home" "$work/tmp"
+          python -B -I -c 'import sys; assert sys.version_info[:3] == (3,11,18)'
+          python -m venv "$work/venv"
+          py="$work/venv/bin/python"
+          # Exact dependency closure from prior successful PR8 Python CI.
+          # No resolver may fetch an unpinned transitive package; audit-only
+          # packages were deliberately omitted from this source-test lane.
+          cat > "$work/requirements.txt" <<'VERSIONS'
+          annotated-types==0.9.0
+          anyio==4.17.0
+          certifi==2026.11.20
+          click==8.5.1
+          filelock==4.7.0
+          fsspec==2026.9.0
+          h11==0.16.0
+          hf-xet==1.8.2
+          httpcore==1.0.9
+          httpcore2==2.18.4
+          httpx==0.29.0
+          httpx2==2.18.4
+          huggingface-hub==2.9.0
+          idna==3.22
+          iniconfig==2.3.1
+          packaging==26.4
+          pillow==13.0.0
+          pip==26.3.1
+          pluggy==1.7.0
+          pydantic==2.14.4
+          pydantic-core==2.50.5
+          pygments==2.21.1
+          pytest==9.2.0
+          pyyaml==6.0.5
+          ruff==0.17.8
+          setuptools==84.2.1
+          tqdm==4.70.2
+          truststore==0.10.5
+          typing-extensions==4.16.0
+          typing-inspection==0.4.5
+          VERSIONS
+          env -i PATH="/usr/local/bin:/usr/bin:/bin" HOME="$work/home" TMPDIR="$work/tmp" LANG=C.UTF-8 PIP_CONFIG_FILE=/dev/null PYTHONNOUSERSITE=1 \
+            timeout --signal=TERM --kill-after=10s 180s "$py" -m pip install --no-input --disable-pip-version-check --only-binary=:all: --index-url https://pypi.org/simple --no-deps -r "$work/requirements.txt"
+          "$py" -B -I - "$work/requirements.txt" <<'PY'
+          import importlib.metadata as metadata,re,sys
+          from pathlib import Path
+          def canonical(name):
+              return re.sub(r"[-_.]+","-",name).lower()
+          allowed={}
+          for line in Path(sys.argv[1]).read_text(encoding="utf-8").splitlines():
+              name,version=line.split("==")
+              assert canonical(name)==name and name not in allowed and version
+              allowed[name]=version
+          actual={}
+          for dist in metadata.distributions():
+              name=canonical(dist.metadata["Name"])
+              assert name not in actual
+              actual[name]=dist.version
+          assert actual==allowed and len(actual)==30
+          direct={"pip":"26.3.1","setuptools":"84.2.1","pydantic":"2.14.4","pillow":"13.0.0","httpx":"0.29.0","huggingface-hub":"2.9.0","pytest":"9.2.0","ruff":"0.17.8"}
+          assert all(actual.get(k)==v for k,v in direct.items())
+          assert "aradockit" not in actual
+          print("ARA_LOGPROB_DEPENDENCY_VERSIONS_PASS")
+          PY
+          "$py" -m pip check
+      - name: Lint exact source without creating repository cache
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/ara-llama-logprob"
+          timeout --signal=TERM --kill-after=10s 60s "$work/venv/bin/ruff" check --no-cache .
+          echo ARA_LOGPROB_RUFF_PASS
+      - name: Run exact 46 synthetic token metadata and existing golden tests in isolated no-network namespace
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$RUNNER_TEMP/ara-llama-logprob"
+          py="$work/venv/bin/python"
+          test "$(id -u)" != 0
+          test ! -e "$work/report.xml"
+          test ! -L "$work/report.xml"
+          test ! -e "$work/pytest"
+          test ! -L "$work/pytest"
+          test ! -e "$work/offline-runner.sh"
+          test ! -L "$work/offline-runner.sh"
+          cat > "$work/offline-runner.sh" <<'BASH'
+          set -euo pipefail
+          test "$(id -u)" != 0
+          test "$$" = 1
+          "$1" -B -c 'import aradockit,pathlib,socket,sys; assert pathlib.Path(aradockit.__file__).resolve() == (pathlib.Path(sys.argv[1]) / "src/aradockit/__init__.py").resolve(); assert [name for _,name in socket.if_nameindex()]==["lo"]; print("ARA_LOGPROB_SOURCE_IMPORT_PASS")' "$2"
+          exec "$1" -B -m pytest -q -p no:cacheprovider -o junit_family=xunit2 -o junit_logging=no -o junit_log_passing_tests=false --basetemp="$3/pytest" --junitxml="$3/report.xml" tests/test_client_backends_cli.py::test_llama_server_backend_payload_and_logprobs tests/test_client_backends_cli.py::test_llama_invalid_token_metadata_cannot_publish_document tests/test_client_backends_cli.py::test_llama_valid_or_absent_token_metadata_preserves_calibration tests/test_client_backends_cli.py::test_llama_exact_wire_invalid_number_rejects_document tests/test_client_backends_cli.py::test_llama_exact_wire_valid_number_preserves_mean tests/test_client_backends_cli.py::test_llama_exact_metadata_decode_does_not_change_content_coercion
+          BASH
+          sudo --non-interactive timeout --signal=TERM --kill-after=10s 120s unshare --net --pid --fork --kill-child=SIGKILL --mount-proc \
+            /bin/bash -c '
+              set -euo pipefail
+              links="$(ip -o link show)"
+              link_count="$(printf "%s\n" "$links" | wc -l)"
+              test "$link_count" = 1
+              printf "%s\n" "$links" | grep -Eq "^1: lo: "
+              routes4="$(ip -4 route show table main)"
+              routes6="$(ip -6 route show table main)"
+              test -z "$routes4"
+              test -z "$routes6"
+              echo ARA_LOGPROB_NETWORK_NAMESPACE_ONLY_LOOPBACK
+              exec setpriv --reuid="$1" --regid="$2" --clear-groups --no-new-privs \
+                env -i PATH="/usr/local/bin:/usr/bin:/bin" HOME="$5/home" TMPDIR="$5/tmp" LANG=C.UTF-8 \
+                PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 PYTHONPATH="$4/src" PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 \
+                HF_HUB_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1 TRANSFORMERS_OFFLINE=1 PIP_NO_INDEX=1 \
+                /bin/bash "$5/offline-runner.sh" "$3" "$4" "$5"
+            ' -- "$(id -u)" "$(id -g)" "$py" "$GITHUB_WORKSPACE" "$work"
+      - name: Require exact JUnit test identities and immutable tracked source
+        shell: bash
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/ara-llama-logprob"
+          "$work/venv/bin/python" -B -I - "$work/report.xml" <<'PY'
+          import stat,sys
+          from pathlib import Path
+          from xml.etree import ElementTree as ET
+          path=Path(sys.argv[1])
+          st=path.lstat()
+          assert stat.S_ISREG(st.st_mode) and 0<st.st_size<=262144
+          root=ET.parse(path).getroot()
+          if root.tag=="testsuite":
+              suite=root
+          else:
+              assert root.tag=="testsuites" and len(root)==1 and root[0].tag=="testsuite"
+              suite=root[0]
+          assert int(suite.attrib["tests"])==46
+          assert all(int(suite.attrib.get(k,-1))==0 for k in ("failures","errors","skipped"))
+          expected={"tests.test_client_backends_cli":["test_llama_server_backend_payload_and_logprobs","test_llama_invalid_token_metadata_cannot_publish_document[metadata-empty-list]","test_llama_invalid_token_metadata_cannot_publish_document[metadata-boolean]","test_llama_invalid_token_metadata_cannot_publish_document[metadata-empty-string]","test_llama_invalid_token_metadata_cannot_publish_document[content-empty-object]","test_llama_invalid_token_metadata_cannot_publish_document[content-boolean]","test_llama_invalid_token_metadata_cannot_publish_document[content-empty-string]","test_llama_invalid_token_metadata_cannot_publish_document[partial-missing]","test_llama_invalid_token_metadata_cannot_publish_document[all-missing]","test_llama_invalid_token_metadata_cannot_publish_document[token-null]","test_llama_invalid_token_metadata_cannot_publish_document[token-string]","test_llama_invalid_token_metadata_cannot_publish_document[token-number]","test_llama_invalid_token_metadata_cannot_publish_document[value-null]","test_llama_invalid_token_metadata_cannot_publish_document[value-false]","test_llama_invalid_token_metadata_cannot_publish_document[value-true]","test_llama_invalid_token_metadata_cannot_publish_document[value-string]","test_llama_invalid_token_metadata_cannot_publish_document[value-object]","test_llama_invalid_token_metadata_cannot_publish_document[value-array]","test_llama_invalid_token_metadata_cannot_publish_document[value-nan]","test_llama_invalid_token_metadata_cannot_publish_document[value-inf]","test_llama_invalid_token_metadata_cannot_publish_document[value-neg-inf]","test_llama_invalid_token_metadata_cannot_publish_document[value-overflow]","test_llama_invalid_token_metadata_cannot_publish_document[positive-masked-by-negative]","test_llama_invalid_token_metadata_cannot_publish_document[partial-nan]","test_llama_valid_or_absent_token_metadata_preserves_calibration[missing-metadata]","test_llama_valid_or_absent_token_metadata_preserves_calibration[null-metadata]","test_llama_valid_or_absent_token_metadata_preserves_calibration[missing-content]","test_llama_valid_or_absent_token_metadata_preserves_calibration[null-content]","test_llama_valid_or_absent_token_metadata_preserves_calibration[empty-content]","test_llama_valid_or_absent_token_metadata_preserves_calibration[zero]","test_llama_valid_or_absent_token_metadata_preserves_calibration[unequal-valid]","test_llama_valid_or_absent_token_metadata_preserves_calibration[large-finite-negative]","test_llama_exact_wire_invalid_number_rejects_document[positive-underflow]","test_llama_exact_wire_invalid_number_rejects_document[positive-fraction-underflow]","test_llama_exact_wire_invalid_number_rejects_document[positive-subnormal]","test_llama_exact_wire_invalid_number_rejects_document[positive-overflow]","test_llama_exact_wire_invalid_number_rejects_document[negative-overflow]","test_llama_exact_wire_valid_number_preserves_mean[exact-zero]","test_llama_exact_wire_valid_number_preserves_mean[signed-zero]","test_llama_exact_wire_valid_number_preserves_mean[negative-underflow]","test_llama_exact_wire_valid_number_preserves_mean[negative-subnormal]","test_llama_exact_wire_valid_number_preserves_mean[ordinary-negative]","test_llama_exact_metadata_decode_does_not_change_content_coercion[numeric-scientific]","test_llama_exact_metadata_decode_does_not_change_content_coercion[numeric-decimal]","test_llama_exact_metadata_decode_does_not_change_content_coercion[array]","test_llama_exact_metadata_decode_does_not_change_content_coercion[object]"]}
+          assert len(expected)==1 and sum(map(len,expected.values()))==46
+          cases=suite.findall("testcase")
+          wanted={(cls,name) for cls,names in expected.items() for name in names}
+          actual={(case.attrib.get("classname"),case.attrib.get("name")) for case in cases}
+          assert len(cases)==len(actual)==len(wanted)==46 and actual==wanted
+          assert all(len(case)==0 for case in cases)
+          for name in expected["tests.test_client_backends_cli"]:
+              print("ARA_LOGPROB_CASE_PASS "+name)
+          print("ARA_LOGPROB_ACTUAL_PYTHON_PASS previous=1 new=45 total=46")
+          PY
+          git diff --exit-code
+          git diff --cached --exit-code
+          test -z "$(git status --porcelain)"
+          echo ARA_LOGPROB_TRACKED_SOURCE_UNCHANGED

@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import io
 import json
+import math
 from pathlib import Path
 
 import httpx
@@ -15,6 +16,7 @@ from aradockit import extract
 from aradockit.backends import LlamaServerBackend, OllamaBackend
 from aradockit.cli import main as cli_main
 from aradockit.models import list_artifacts
+from aradockit.schema import SCALAR_DOC_FIELDS
 
 
 def _encoded_image(fmt: str = "PNG") -> bytes:
@@ -71,6 +73,204 @@ def test_llama_server_backend_payload_and_logprobs() -> None:
     assert resp.backend == "llama-server"
     assert resp.mean_logprob == -0.05
     assert '"currency":"SAR"' in resp.raw_text
+
+
+def _llama_logprob_backend(logprobs: dict[str, object]) -> LlamaServerBackend:
+    """Return one synthetic, otherwise valid document with controlled metadata."""
+    document = {
+        "doc_type": "receipt",
+        "vendor_or_org": "Synthetic shop",
+        "document_id": "TEST-1",
+        "date_raw": "2026-01-01",
+        "currency": "YER",
+        "total_raw": "100 YER",
+        "total_numeric": 100,
+    }
+    choice = {"message": {"content": json.dumps(document)}, **logprobs}
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        # Deliberately construct malformed nonfinite wire values when requested;
+        # HTTPX's JSON encoder would reject them before reaching the backend.
+        return httpx.Response(200, content=json.dumps({"choices": [choice]}).encode("utf-8"))
+
+    return LlamaServerBackend(transport=httpx.MockTransport(handler))
+
+
+@pytest.mark.parametrize(
+    "logprobs",
+    [
+        pytest.param({"logprobs": []}, id="metadata-empty-list"),
+        pytest.param({"logprobs": False}, id="metadata-boolean"),
+        pytest.param({"logprobs": ""}, id="metadata-empty-string"),
+        pytest.param({"logprobs": {"content": {}}}, id="content-empty-object"),
+        pytest.param({"logprobs": {"content": False}}, id="content-boolean"),
+        pytest.param({"logprobs": {"content": ""}}, id="content-empty-string"),
+        pytest.param(
+            {"logprobs": {"content": [{"logprob": -0.05}, {}]}}, id="partial-missing"
+        ),
+        pytest.param({"logprobs": {"content": [{}]}}, id="all-missing"),
+        pytest.param({"logprobs": {"content": [None]}}, id="token-null"),
+        pytest.param({"logprobs": {"content": ["logprob"]}}, id="token-string"),
+        pytest.param({"logprobs": {"content": [10]}}, id="token-number"),
+        pytest.param({"logprobs": {"content": [{"logprob": None}]}}, id="value-null"),
+        pytest.param({"logprobs": {"content": [{"logprob": False}]}}, id="value-false"),
+        pytest.param({"logprobs": {"content": [{"logprob": True}]}}, id="value-true"),
+        pytest.param({"logprobs": {"content": [{"logprob": "-0.05"}]}}, id="value-string"),
+        pytest.param({"logprobs": {"content": [{"logprob": {}}]}}, id="value-object"),
+        pytest.param({"logprobs": {"content": [{"logprob": []}]}}, id="value-array"),
+        pytest.param({"logprobs": {"content": [{"logprob": float("nan")}]}}, id="value-nan"),
+        pytest.param({"logprobs": {"content": [{"logprob": float("inf")}]}}, id="value-inf"),
+        pytest.param({"logprobs": {"content": [{"logprob": -float("inf")}]}}, id="value-neg-inf"),
+        pytest.param({"logprobs": {"content": [{"logprob": -(10**400)}]}}, id="value-overflow"),
+        pytest.param(
+            {"logprobs": {"content": [{"logprob": 1.0}, {"logprob": -1.1}]}},
+            id="positive-masked-by-negative",
+        ),
+        pytest.param(
+            {"logprobs": {"content": [{"logprob": -0.05}, {"logprob": float("nan")}]}},
+            id="partial-nan",
+        ),
+    ],
+)
+def test_llama_invalid_token_metadata_cannot_publish_document(
+    logprobs: dict[str, object],
+) -> None:
+    backend = _llama_logprob_backend(logprobs)
+    image = _encoded_image()
+    response = backend.infer(image, "extract")
+    assert response.mean_logprob is not None and math.isnan(response.mean_logprob)
+    result = extract(image, backend=backend, preprocess=False)
+    assert result.schema_valid is False
+    assert result.abstain is True
+    assert result.json == {}
+    assert result.confidence == 0.0
+    assert result.field_confidence == dict.fromkeys(SCALAR_DOC_FIELDS, 0.0)
+    assert result.abstained_fields == list(SCALAR_DOC_FIELDS)
+    assert math.isfinite(result.latency_ms) and result.latency_ms >= 0.0
+
+
+@pytest.mark.parametrize(
+    ("logprobs", "expected_mean", "expected_confidence"),
+    [
+        pytest.param({}, None, 0.945, id="missing-metadata"),
+        pytest.param({"logprobs": None}, None, 0.945, id="null-metadata"),
+        pytest.param({"logprobs": {}}, None, 0.945, id="missing-content"),
+        pytest.param({"logprobs": {"content": None}}, None, 0.945, id="null-content"),
+        pytest.param({"logprobs": {"content": []}}, None, 0.945, id="empty-content"),
+        pytest.param({"logprobs": {"content": [{"logprob": 0}]}}, 0.0, 0.945, id="zero"),
+        pytest.param(
+            {"logprobs": {"content": [{"logprob": -0.02}, {"logprob": -0.08}]}},
+            -0.05,
+            0.9209,
+            id="unequal-valid",
+        ),
+        pytest.param(
+            {"logprobs": {"content": [{"logprob": -1e308}, {"logprob": -1e308}]}},
+            -1e308,
+            0.45,
+            id="large-finite-negative",
+        ),
+    ],
+)
+def test_llama_valid_or_absent_token_metadata_preserves_calibration(
+    logprobs: dict[str, object], expected_mean: float | None, expected_confidence: float
+) -> None:
+    backend = _llama_logprob_backend(logprobs)
+    image = _encoded_image()
+    response = backend.infer(image, "extract")
+    if expected_mean is None:
+        assert response.mean_logprob is None
+    else:
+        assert response.mean_logprob == pytest.approx(expected_mean)
+    result = extract(image, backend=backend, preprocess=False)
+    assert result.schema_valid is True
+    assert result.json["total_numeric"] == 100
+    assert result.confidence == expected_confidence
+    assert result.abstain is (expected_confidence < 0.55)
+
+
+def _llama_raw_numeric_backend(token: str, *, content: object = None) -> LlamaServerBackend:
+    if content is None:
+        content = json.dumps({
+            "doc_type": "receipt",
+            "vendor_or_org": "Synthetic shop",
+            "document_id": "TEST-1",
+            "date_raw": "2026-01-01",
+            "currency": "YER",
+            "total_raw": "100 YER",
+            "total_numeric": 100,
+        })
+    wire = json.dumps({
+        "choices": [{
+            "message": {"content": content},
+            "logprobs": {"content": [{"logprob": "RAW-NUMBER-FIXTURE"}]},
+        }]
+    }).replace('"RAW-NUMBER-FIXTURE"', token)
+    return LlamaServerBackend(transport=httpx.MockTransport(
+        lambda _: httpx.Response(200, content=wire.encode("utf-8"))
+    ))
+
+
+@pytest.mark.parametrize(
+    "token",
+    [
+        pytest.param("1e-400", id="positive-underflow"),
+        pytest.param("0.0001e-400", id="positive-fraction-underflow"),
+        pytest.param("5e-324", id="positive-subnormal"),
+        pytest.param("1e400", id="positive-overflow"),
+        pytest.param("-1e400", id="negative-overflow"),
+    ],
+)
+def test_llama_exact_wire_invalid_number_rejects_document(token: str) -> None:
+    backend = _llama_raw_numeric_backend(token)
+    image = _encoded_image()
+    response = backend.infer(image, "extract")
+    assert response.mean_logprob is not None and math.isnan(response.mean_logprob)
+    result = extract(image, backend=backend, preprocess=False)
+    assert result.schema_valid is False
+    assert result.abstain is True
+    assert result.json == {}
+    assert result.confidence == 0.0
+    assert result.field_confidence == dict.fromkeys(SCALAR_DOC_FIELDS, 0.0)
+
+
+@pytest.mark.parametrize(
+    ("token", "mean"),
+    [
+        pytest.param("0e-400", 0.0, id="exact-zero"),
+        pytest.param("-0.000e-400", 0.0, id="signed-zero"),
+        pytest.param("-1e-400", 0.0, id="negative-underflow"),
+        pytest.param("-5e-324", -5e-324, id="negative-subnormal"),
+        pytest.param("-0.05", -0.05, id="ordinary-negative"),
+    ],
+)
+def test_llama_exact_wire_valid_number_preserves_mean(token: str, mean: float) -> None:
+    backend = _llama_raw_numeric_backend(token)
+    image = _encoded_image()
+    # Exact comparison is intentional: a nonzero subnormal cannot pass as zero.
+    assert backend.infer(image, "extract").mean_logprob == mean
+    result = extract(image, backend=backend, preprocess=False)
+    assert result.schema_valid is True
+    assert result.abstain is False
+    assert result.confidence == (0.9209 if mean == -0.05 else 0.945)
+
+
+@pytest.mark.parametrize(
+    ("content", "expected"),
+    [
+        pytest.param(1e-5, "1e-05", id="numeric-scientific"),
+        pytest.param(1.0, "1.0", id="numeric-decimal"),
+        pytest.param([1e-5], "[1e-05]", id="array"),
+        pytest.param({"amount": 1e-5}, "{'amount': 1e-05}", id="object"),
+    ],
+)
+def test_llama_exact_metadata_decode_does_not_change_content_coercion(
+    content: object, expected: str,
+) -> None:
+    backend = _llama_raw_numeric_backend("-0.05", content=content)
+    response = backend.infer(_encoded_image(), "extract")
+    assert response.raw_text == expected
+    assert response.mean_logprob == -0.05
 
 
 def test_ollama_backend_payload() -> None:
