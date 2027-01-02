@@ -1,0 +1,141 @@
+name: AraDocKit Java runtime identity diagnostic
+
+# Diagnostic only. The ordinary sample JVM qualification remains unchanged and held.
+on:
+  push:
+    branches: [qual/aradockit-java-runtime-025c497d-v1]
+    paths: ['.github/workflows/aradockit-java-runtime-diagnostic.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  java-runtime-diagnostic:
+    if: github.repository == 'tahadeab-ai/aradockit' && github.event_name == 'push' && github.ref == 'refs/heads/qual/aradockit-java-runtime-025c497d-v1' && github.run_attempt == '1' && github.actor == 'tahadeab-ai' && github.actor_id == '298242713' && github.event.sender.login == 'tahadeab-ai' && github.event.sender.id == 298242713
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+          submodules: false
+          lfs: false
+      - name: Admit exact first owner push and source
+        id: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          base='025c497dc314f9edbfc3326296fad6a0162be215'
+          workflow='.github/workflows/aradockit-java-runtime-diagnostic.yml'
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git show -s --format=%P HEAD)" = "$base"
+          test "$(git rev-parse "$base^{tree}")" = '39bb9cb49c9c1eac0f4c3ba7a3350c9507e55740'
+          test "$(git diff-tree --no-commit-id --name-status -r "$base" HEAD)" = "$(printf 'A\t%s' "$workflow")"
+          test "$(git rev-parse HEAD:.github/workflows/android-apk.yml)" = 3166b49b3c9782f0fc5ec348a2732e1b29269227
+          test "$(git rev-parse HEAD:.github/workflows/ci.yml)" = ea3dab3acda82fce14c56def35515aacc0e41cef
+          test "$(git rev-parse HEAD:.github/workflows/publish-pypi.yml)" = 20245efdc49a72c4e29657c0c3cd2b5dc547db96
+          test ! -e .github/workflows/android-jvm.yml
+          test ! -L .github/workflows/android-jvm.yml
+          test -z "$(git status --porcelain --untracked-files=all --ignored=matching)"
+          for name in KEYSTORE_PATH KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD ARADOCKIT_KEYSTORE_B64 ARADOCKIT_KEYSTORE_PASSWORD ARADOCKIT_KEY_ALIAS ARADOCKIT_KEY_PASSWORD; do
+            test -z "${!name:-}"
+          done
+          python3 -B -I - <<'PY'
+          import json, os
+          def need(ok):
+              if not ok:
+                  raise RuntimeError("ARADOCKIT_JAVA_DIAGNOSTIC_ADMISSION_HOLD")
+          with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as f:
+              event = json.load(f)
+          need(os.environ["GITHUB_RUN_ATTEMPT"] == "1" and
+               os.environ["GITHUB_ACTOR"] == "tahadeab-ai" and
+               os.environ["GITHUB_ACTOR_ID"] == "298242713")
+          need(event["created"] is True and event["deleted"] is False and
+               event["forced"] is False and event["before"] == "0" * 40 and
+               event["after"] == os.environ["GITHUB_SHA"] and
+               event["ref"] == "refs/heads/qual/aradockit-java-runtime-025c497d-v1" and
+               event["sender"]["login"] == "tahadeab-ai" and event["sender"]["id"] == 298242713)
+          print("ARADOCKIT_JAVA_DIAGNOSTIC_SOURCE_PASS")
+          PY
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '17.0.21+2'
+          architecture: x64
+          check-latest: false
+          verify-signature: true
+          cache-jdk: false
+          overwrite-settings: false
+      - name: Classify exact Java properties without admitting a toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          export ARADOCKIT_JAVA_PATH="$(command -v java)"
+          python3 -B -I - <<'PY'
+          import os, re, resource, stat, subprocess, tempfile
+          from pathlib import Path
+          def need(ok):
+              if not ok:
+                  raise RuntimeError("ARADOCKIT_JAVA_DIAGNOSTIC_HOLD")
+          def diagnostic():
+              java = Path(os.environ["ARADOCKIT_JAVA_PATH"]).resolve(strict=True)
+              expected = (Path(os.environ["JAVA_HOME"]) / "bin/java").resolve(strict=True)
+              need(java == expected and stat.S_ISREG(java.lstat().st_mode) and os.access(java, os.X_OK))
+              def capped():
+                  resource.setrlimit(resource.RLIMIT_FSIZE, (65536, 65536))
+              with tempfile.TemporaryFile(dir=os.environ["RUNNER_TEMP"]) as out, tempfile.TemporaryFile(dir=os.environ["RUNNER_TEMP"]) as err:
+                  proc = subprocess.run([str(java), "-XshowSettings:properties", "-version"],
+                                        stdin=subprocess.DEVNULL, stdout=out, stderr=err,
+                                        timeout=15, check=False, preexec_fn=capped)
+                  need(proc.returncode == 0)
+                  out.seek(0)
+                  err.seek(0)
+                  stdout, stderr = out.read(65537), err.read(65537)
+                  need(len(stdout) <= 65536 and len(stderr) <= 65536)
+              rows = (stdout + stderr).decode("utf-8", errors="strict").splitlines()
+              need(0 < len(rows) <= 1024 and all(len(row) <= 4096 for row in rows))
+              def classify(key, expected, lts=None):
+                  # Match only the whole property name, never a substring in another property.
+                  prefix = re.compile(r"^\s*" + re.escape(key) + r"(?=\s|=|$)")
+                  found = [row.strip() for row in rows if prefix.match(row)]
+                  if not found:
+                      return "MISSING"
+                  if len(found) != 1:
+                      return "DUPLICATE"
+                  row = found[0]
+                  if row == key + " = " + expected:
+                      return "EXACT"
+                  if lts is not None and row == key + " = " + lts:
+                      return "EXACT_LTS"
+                  match = re.fullmatch(re.escape(key) + r"\s*=\s*(.*)", row)
+                  if match is None:
+                      return "FORMAT_OTHER"
+                  if match.group(1) == expected:
+                      return "FORMAT_EXPECTED"
+                  if lts is not None and match.group(1) == lts:
+                      return "FORMAT_LTS"
+                  return "OTHER"
+              runtime = classify("java.runtime.version", "17.0.21+2", "17.0.21+2-LTS")
+              vendor = classify("java.vendor", "Eclipse Adoptium")
+              version = classify("java.version", "17.0.21")
+              print("ARADOCKIT_JAVA_DIAGNOSTIC_PROPERTIES runtime=" + runtime +
+                    " vendor=" + vendor + " version=" + version)
+              print("ARADOCKIT_JAVA_DIAGNOSTIC_NO_TOOLCHAIN_ADMISSION")
+          try:
+              diagnostic()
+          except Exception:
+              raise SystemExit("ARADOCKIT_JAVA_DIAGNOSTIC_HOLD") from None
+          PY
+      - name: Verify unchanged source and no product execution
+        if: always() && steps.source.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git diff --quiet --exit-code
+          git diff --cached --quiet --exit-code
+          test -z "$(git status --porcelain --untracked-files=all --ignored=matching)"
+          echo ARADOCKIT_JAVA_DIAGNOSTIC_FINAL_SOURCE_PASS
