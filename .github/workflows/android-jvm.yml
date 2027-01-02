@@ -365,7 +365,7 @@ jobs:
           need(directory.is_dir() and directory.resolve(strict=True)==directory.absolute())
           paths=sorted(directory.glob("TEST-*.xml"))
           need(1<=len(paths)<=512)
-          mandatory={
+          baseline={
               ("com.tahadeab.aradockit.app.AppUpdateCheckerTest","semVerComparison"),
               ("com.tahadeab.aradockit.app.AppUpdateCheckerTest","parseReleaseJsonExtractsApkAsset"),
               ("com.tahadeab.aradockit.app.HistoryRepositoryTest","saveListDeleteAndClearAll"),
@@ -373,6 +373,40 @@ jobs:
               ("com.tahadeab.aradockit.app.ModelDownloadManagerTest","httpRangeResumeAndSha256VerificationPass"),
               ("com.tahadeab.aradockit.app.ModelDownloadManagerTest","sha256MismatchDeletesPartFileAndReportsError"),
           }
+          promoted={
+              ("com.tahadeab.aradockit.app.data.OwnedInferenceProcessTest","drainsBothPipesAndReturnsOnlySuccessfulStdout"),
+              ("com.tahadeab.aradockit.app.data.OwnedInferenceProcessTest","nonzeroPartialOutputIsNotSuccessAndNoStderrLeaks"),
+              ("com.tahadeab.aradockit.app.data.OwnedInferenceProcessTest","stdoutLimitFailsClosedAndRemovesInput"),
+              ("com.tahadeab.aradockit.app.data.OwnedInferenceProcessTest","stderrLimitFailsClosedWithoutRawStderr"),
+              ("com.tahadeab.aradockit.app.data.OwnedInferenceProcessTest","timeoutTerminatesOwnedChildButNotIndependentChild"),
+              ("com.tahadeab.aradockit.app.data.OwnedInferenceProcessTest","interruptRetiresChildAndRejectsOverlappingAdmission"),
+              ("com.tahadeab.aradockit.app.data.OwnedInferenceProcessTest","coroutineCancellationInterruptsAndRetiresOwnedChild"),
+              ("com.tahadeab.aradockit.app.data.OwnedInferenceProcessTest","uncertainDrainRetirementRetainsExactInputAndAdmission"),
+              ("com.tahadeab.aradockit.app.data.OwnedInferenceProcessTest","interruptDuringRetirementCannotReturnComputedSuccess"),
+              ("com.tahadeab.aradockit.app.data.OwnedInferenceProcessTest","launchFailureRemovesOnlyOwnedInputAndReleasesSlot"),
+              ("com.tahadeab.aradockit.app.data.OwnedInferenceProcessTest","emptyExitZeroFailsAndTemporaryNamesAreUnique"),
+              ("com.tahadeab.aradockit.app.data.ExtractionInputOwnerTest","offlineCameraKeepsOriginalRouteThroughPermissionPickerAndDecode"),
+              ("com.tahadeab.aradockit.app.data.ExtractionInputOwnerTest","lanGalleryKeepsExactInitiallySelectedUrlAfterPickerAndDecode"),
+              ("com.tahadeab.aradockit.app.data.ExtractionInputOwnerTest","realInputCannotEnterDemoAndDemoCannotEnterRealModes"),
+              ("com.tahadeab.aradockit.app.data.ExtractionInputOwnerTest","callbackCannotAdvanceWrongStageOrReplayDecodeOrDispatch"),
+              ("com.tahadeab.aradockit.app.data.ExtractionInputOwnerTest","ownershipRemainsBusyUntilExactRequestFinishesAfterInferenceAndPersistence"),
+              ("com.tahadeab.aradockit.app.data.ExtractionInputOwnerTest","cancellationAndLateOldRequestCannotAlterNextSelection"),
+              ("com.tahadeab.aradockit.app.data.ExtractionInputOwnerTest","newActivityHasNoAuthorityForRestoredOrOldCallback"),
+              ("com.tahadeab.aradockit.app.data.ExtractionInputOwnerTest","acceptedModeChangeOnlyInvokesExactResetCallbackWhenIdleAndDifferent"),
+              ("com.tahadeab.aradockit.app.data.ExtractionInputOwnerTest","launchOrPermissionFailureReleasesOnlyExactOwner"),
+              ("com.tahadeab.aradockit.app.ui.ExtractionUiPolicyTest","demoOnlyOffersSyntheticSampleAndHidesRealPreview"),
+              ("com.tahadeab.aradockit.app.ui.ExtractionUiPolicyTest","lanInputDoesNotRequireAnOfflineEngine"),
+              ("com.tahadeab.aradockit.app.ui.ExtractionUiPolicyTest","absentOfflineEngineDisablesKnownUnavailableCapture"),
+              ("com.tahadeab.aradockit.app.ui.ExtractionUiPolicyTest","detectedEngineOnlyAllowsNormalBackendAdmission"),
+              ("com.tahadeab.aradockit.app.ui.ExtractionUiPolicyTest","loadingDisablesAllSubmissionAndModeControlsAndHidesOldResults"),
+              ("com.tahadeab.aradockit.app.ui.ExtractionUiPolicyTest","exactBackendIsRequiredForDisplayingCompletedResultInThisMode"),
+              ("com.tahadeab.aradockit.app.ui.ExtractionUiPolicyTest","mismatchedOrUnknownBackendIsNotMislabelledAsCurrentMode"),
+              ("com.tahadeab.aradockit.app.ui.ExtractionUiPolicyTest","errorAndMissingResultKeepResultAreaEmpty"),
+              ("com.tahadeab.aradockit.app.ui.ExtractionUiPolicyTest","ramEstimateNeverTreatsUnknownAsReadyOrLow"),
+              ("com.tahadeab.aradockit.app.ui.ExtractionUiPolicyTest","invalidConfidenceDoesNotBecomeAZeroOrHundredPercentClaim"),
+          }
+          mandatory=baseline|promoted
+          need(len(baseline)==6 and len(promoted)==30 and len(mandatory)==36 and len({klass for klass,name in mandatory})==6)
           seen_suites=set()
           seen_cases=set()
           for path in paths:
@@ -393,9 +427,11 @@ jobs:
                   pair=(case.get("classname"),case.get("name"))
                   need(pair[0]==klass and bool(pair[1]) and pair not in seen_cases)
                   seen_cases.add(pair)
-          need(mandatory<=seen_cases)
-          for klass,name in sorted(mandatory):
+          need(seen_cases==mandatory and seen_suites=={klass for klass,name in mandatory})
+          for klass,name in sorted(baseline):
               print("ARADOCKIT_SAMPLE_JVM_BASELINE_PASS "+klass+"#"+name)
+          for klass,name in sorted(promoted):
+              print("ARADOCKIT_SAMPLE_JVM_PROMOTED_PASS "+klass+"#"+name)
           print("ARADOCKIT_SAMPLE_JVM_PASS module=sample tests="+str(len(seen_cases))+" suites="+str(len(seen_suites)))
           PY
       - name: Reprove exact fresh JDK after attempted sample tests

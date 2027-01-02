@@ -140,6 +140,10 @@ class InferenceRouter(
                 }
             }
             Result.success(AraDocExtractor(backend = backend).extract(imageBytes))
+        } catch (e: InterruptedException) {
+            throw e
+        } catch (e: java.util.concurrent.CancellationException) {
+            throw e
         } catch (e: Exception) {
             Result.failure(e)
         }
