@@ -1,0 +1,188 @@
+name: AraDocKit locale total exact core JVM qualification
+
+on:
+  push:
+    branches: ['qual/locale-total-jvm-40a25d95-v1']
+    paths: ['.github/workflows/locale-total-jvm-qualification.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  qualify:
+    if: github.event_name == 'push' && github.run_attempt == '1' && github.event.before == '0000000000000000000000000000000000000000' && github.event.created == true && github.event.deleted == false && github.repository == 'tahadeab-ai/aradockit' && github.ref == 'refs/heads/qual/locale-total-jvm-40a25d95-v1' && github.event.sender.login == github.repository_owner && github.event.sender.id == 298242713
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    concurrency:
+      group: locale-total-jvm-40a25d95-v1
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Admit exact first-push owner candidate and source pins
+        id: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B -I - <<'PY'
+          import json,os,stat,subprocess
+          from pathlib import Path
+          def git(*args):
+              return subprocess.check_output(["git",*args],text=True).strip()
+          def need(ok):
+              if not ok: raise ValueError("Ara metadata exact source HOLD")
+          base="40a25d95c0779daf2e6bccf725690c4ff40dc67e"
+          branch="refs/heads/qual/locale-total-jvm-40a25d95-v1"
+          workflow=".github/workflows/locale-total-jvm-qualification.yml"
+          head=git("rev-parse","HEAD")
+          event=json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
+          need(head==os.environ["GITHUB_SHA"] and git("rev-list","--parents","-n","1","HEAD")==f"{head} {base}")
+          need(event.get("before")=="0"*40 and event.get("after")==head and event.get("created") is True and event.get("deleted") is False and event.get("ref")==branch)
+          need(event.get("sender",{}).get("login")=="tahadeab-ai" and event.get("sender",{}).get("id")==298242713)
+          need(os.environ["GITHUB_REF"]==branch and os.environ["GITHUB_REPOSITORY"]=="tahadeab-ai/aradockit" and os.environ["GITHUB_EVENT_NAME"]=="push" and os.environ["GITHUB_RUN_ATTEMPT"]=="1")
+          need(os.environ["GITHUB_WORKFLOW_SHA"]==head and os.environ["GITHUB_WORKFLOW_REF"]=="tahadeab-ai/aradockit/"+workflow+"@"+branch)
+          allowed={".github/workflows/locale-total-jvm-qualification.yml":"A"}
+          before={".gitattributes":"b8570770b6f368ea8dc26ece6e3a66a2e3371ff6",".github/workflows/android-apk.yml":"68ff5827eef587ad5089a667880299e70d29486d",".github/workflows/ci.yml":"ea3dab3acda82fce14c56def35515aacc0e41cef",".github/workflows/publish-pypi.yml":"20245efdc49a72c4e29657c0c3cd2b5dc547db96",".gitignore":"e95267dd5ac1c10bac28af028b0ef9cda2d21f31","android/aradockit-core/build.gradle.kts":"69eb416aebe623cc691f9fc102e1d3aa9e173de9","android/aradockit-core/src/main/kotlin/com/tahadeab/aradockit/AraDocExtractor.kt":"e6f802b190ef80a3e5728384fad125a2068a281a","android/aradockit-core/src/main/kotlin/com/tahadeab/aradockit/AraDocPrompts.kt":"342716c18b9b5e3863459094c823249d7523d361","android/aradockit-core/src/main/kotlin/com/tahadeab/aradockit/AraDocSchema.kt":"e56f00db3e7f54323d1aecacf7bbe784de006a12","android/aradockit-core/src/main/kotlin/com/tahadeab/aradockit/CalibrationEngine.kt":"7ce104116b3886375d4c2fc051c55bbead7a96e1","android/aradockit-core/src/main/kotlin/com/tahadeab/aradockit/InferenceBackend.kt":"082dd723add8f967037670c163a4c272dac37bc6","android/aradockit-core/src/main/kotlin/com/tahadeab/aradockit/ModelRegistryClient.kt":"2b9ba09e3d64a96102141d5e7452f5a8a2bf4f1c","android/aradockit-core/src/test/kotlin/com/tahadeab/aradockit/AraDocKitTest.kt":"8eb7f6066b0caa2ad717b56d1db01deadc168a75","android/build.gradle.kts":"acdf244f14d0132c73f37303a1f927c31ae2be72","android/gradle.properties":"97f494ecc3128dddf56c35511d9e3cecbfea8931","android/sample-app/build.gradle.kts":"1feb4b2822c431f3aa7eecbc7d962b8ff91d64ed","android/settings.gradle.kts":"d43808841d9f85cae3b84fc5e4a1543cd512f508","pyproject.toml":"570ab3c7d43fc65934748e73719f012b910bbeba","src/aradockit/__init__.py":"f1f92f6c74afd0f2cce6619752fb6929d585fcf7","src/aradockit/backends/__init__.py":"4ab37750a456602097fee7ef9267d234e917e71f","src/aradockit/backends/base.py":"94fb4df2582a0374f3589ac4cb42783ea4d92edf","src/aradockit/backends/llama_server.py":"3d9209616ccb5a8f4883e559514984cd881fa0ad","src/aradockit/backends/mock.py":"8be2c2d8b0e130a9dc956db2087d3ea4c0bcb1a0","src/aradockit/backends/ollama.py":"b045cc7dd1f8d9bc5d0b11200143b4df4e1a39dd","src/aradockit/calibration.py":"0d53bbac82c6c6d7e0dfa65920cf496dec9ed67c","src/aradockit/cli.py":"f032cba42d5179b795b139c9fcb22743bb8c3ac4","src/aradockit/client.py":"54781004c38d85244ac95771d42244804e408225","src/aradockit/models.py":"0b41cf8f37f96351797618785416808bef611414","src/aradockit/preprocess.py":"e1a32b21d436c61c321d6db05ad9bba412eb79c1","src/aradockit/prompts.py":"62824bf55dfcb14c37784585d2e5d1361ec60960","src/aradockit/schema.py":"534919174f3caa252b0d18bfa8e1ef872a0cb0a8","tests/test_calibration.py":"c1a1f36639956e3f4fa24d00066bdaebc9256e16","tests/test_calibration_metadata.py":"233771efab911b1d82a1785fbae88563243735ff","tests/test_client_backends_cli.py":"2fef02fb23949a424e80106a1c379644722c77b5","tests/test_preprocess.py":"c8643518e512f377d50c5060a2d4d8a2519f78e5","tests/test_schema_and_prompts.py":"2eedd3b7d7e0e235d93ad4dea604d51c788a5047",".github/workflows/locale-total-qualification.yml":"0d2dd1e24564d089116aa6aabb82d63eb4477894"}
+          after={".gitattributes":"b8570770b6f368ea8dc26ece6e3a66a2e3371ff6",".github/workflows/android-apk.yml":"68ff5827eef587ad5089a667880299e70d29486d",".github/workflows/ci.yml":"ea3dab3acda82fce14c56def35515aacc0e41cef",".github/workflows/publish-pypi.yml":"20245efdc49a72c4e29657c0c3cd2b5dc547db96",".gitignore":"e95267dd5ac1c10bac28af028b0ef9cda2d21f31","android/aradockit-core/build.gradle.kts":"69eb416aebe623cc691f9fc102e1d3aa9e173de9","android/aradockit-core/src/main/kotlin/com/tahadeab/aradockit/AraDocExtractor.kt":"e6f802b190ef80a3e5728384fad125a2068a281a","android/aradockit-core/src/main/kotlin/com/tahadeab/aradockit/AraDocPrompts.kt":"342716c18b9b5e3863459094c823249d7523d361","android/aradockit-core/src/main/kotlin/com/tahadeab/aradockit/AraDocSchema.kt":"e56f00db3e7f54323d1aecacf7bbe784de006a12","android/aradockit-core/src/main/kotlin/com/tahadeab/aradockit/CalibrationEngine.kt":"7ce104116b3886375d4c2fc051c55bbead7a96e1","android/aradockit-core/src/main/kotlin/com/tahadeab/aradockit/InferenceBackend.kt":"082dd723add8f967037670c163a4c272dac37bc6","android/aradockit-core/src/main/kotlin/com/tahadeab/aradockit/ModelRegistryClient.kt":"2b9ba09e3d64a96102141d5e7452f5a8a2bf4f1c","android/aradockit-core/src/test/kotlin/com/tahadeab/aradockit/AraDocKitTest.kt":"8eb7f6066b0caa2ad717b56d1db01deadc168a75","android/build.gradle.kts":"acdf244f14d0132c73f37303a1f927c31ae2be72","android/gradle.properties":"97f494ecc3128dddf56c35511d9e3cecbfea8931","android/sample-app/build.gradle.kts":"1feb4b2822c431f3aa7eecbc7d962b8ff91d64ed","android/settings.gradle.kts":"d43808841d9f85cae3b84fc5e4a1543cd512f508","pyproject.toml":"570ab3c7d43fc65934748e73719f012b910bbeba","src/aradockit/__init__.py":"f1f92f6c74afd0f2cce6619752fb6929d585fcf7","src/aradockit/backends/__init__.py":"4ab37750a456602097fee7ef9267d234e917e71f","src/aradockit/backends/base.py":"94fb4df2582a0374f3589ac4cb42783ea4d92edf","src/aradockit/backends/llama_server.py":"3d9209616ccb5a8f4883e559514984cd881fa0ad","src/aradockit/backends/mock.py":"8be2c2d8b0e130a9dc956db2087d3ea4c0bcb1a0","src/aradockit/backends/ollama.py":"b045cc7dd1f8d9bc5d0b11200143b4df4e1a39dd","src/aradockit/calibration.py":"0d53bbac82c6c6d7e0dfa65920cf496dec9ed67c","src/aradockit/cli.py":"f032cba42d5179b795b139c9fcb22743bb8c3ac4","src/aradockit/client.py":"54781004c38d85244ac95771d42244804e408225","src/aradockit/models.py":"0b41cf8f37f96351797618785416808bef611414","src/aradockit/preprocess.py":"e1a32b21d436c61c321d6db05ad9bba412eb79c1","src/aradockit/prompts.py":"62824bf55dfcb14c37784585d2e5d1361ec60960","src/aradockit/schema.py":"534919174f3caa252b0d18bfa8e1ef872a0cb0a8","tests/test_calibration.py":"c1a1f36639956e3f4fa24d00066bdaebc9256e16","tests/test_calibration_metadata.py":"233771efab911b1d82a1785fbae88563243735ff","tests/test_client_backends_cli.py":"2fef02fb23949a424e80106a1c379644722c77b5","tests/test_preprocess.py":"c8643518e512f377d50c5060a2d4d8a2519f78e5","tests/test_schema_and_prompts.py":"2eedd3b7d7e0e235d93ad4dea604d51c788a5047",".github/workflows/locale-total-qualification.yml":"0d2dd1e24564d089116aa6aabb82d63eb4477894"}
+          need(len(allowed)==1 and len(before)==37 and len(after)==37)
+          need(sorted(git("diff","--name-status","--no-renames",base,"HEAD").splitlines())==sorted(v+"\t"+k for k,v in allowed.items()))
+          for path,digest in before.items():
+              need(git("rev-parse",base+":"+path)==digest)
+          for path,status in allowed.items():
+              if status=="A": need(not git("ls-tree",base,path))
+          for path,digest in after.items():
+              need(stat.S_ISREG(Path(path).lstat().st_mode) and git("rev-parse","HEAD:"+path)==digest and git("hash-object","--no-filters",path)==digest)
+          need(stat.S_ISREG(Path(workflow).lstat().st_mode) and git("hash-object","--no-filters",workflow)==git("rev-parse","HEAD:"+workflow))
+          need(not git("status","--porcelain"))
+          tracked=git("ls-files").splitlines()
+          need(not any(p.lower().endswith((".gguf",".safetensors",".pth",".pt",".onnx",".apk",".jks",".keystore")) or '/jnilibs/' in p.lower() for p in tracked))
+          print("ARA_METADATA_EXACT_SOURCE_PASS paths=1 parent=37 post=37")
+          PY
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        id: java
+        if: ${{ always() && !cancelled() && steps.source.outcome == 'success' }}
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
+        id: gradle
+        if: ${{ always() && !cancelled() && steps.source.outcome == 'success' && steps.java.outcome == 'success' }}
+        with:
+          gradle-version: '8.10.2'
+          cache-disabled: true
+      - name: Compile Kotlin core only and run all exact 10 JVM tests
+        if: ${{ always() && !cancelled() && steps.source.outcome == 'success' && steps.gradle.outcome == 'success' }}
+        shell: bash
+        working-directory: android
+        run: |
+          set -euo pipefail
+          for name in KEYSTORE_PATH KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD ARADOCKIT_KEYSTORE_B64; do
+            test -z "${!name:-}"
+          done
+          test ! -e sample-app/build
+          test ! -L sample-app/build
+          test ! -e sample-app/src/main/jniLibs
+          test ! -L sample-app/src/main/jniLibs
+          test ! -e aradockit-core/build
+          test ! -L aradockit-core/build
+          # Independent source reproof after tool setup before core test.
+          (
+            cd ..
+            python -B -I - <<'PY'
+          import os,stat,subprocess
+          from pathlib import Path
+          def need(ok):
+              if not ok: raise ValueError("Ara locale immutable source HOLD")
+          def git(*args):
+              return subprocess.check_output(["git",*args],text=True).strip()
+          after={".gitattributes":"b8570770b6f368ea8dc26ece6e3a66a2e3371ff6",".github/workflows/android-apk.yml":"68ff5827eef587ad5089a667880299e70d29486d",".github/workflows/ci.yml":"ea3dab3acda82fce14c56def35515aacc0e41cef",".github/workflows/publish-pypi.yml":"20245efdc49a72c4e29657c0c3cd2b5dc547db96",".gitignore":"e95267dd5ac1c10bac28af028b0ef9cda2d21f31","android/aradockit-core/build.gradle.kts":"69eb416aebe623cc691f9fc102e1d3aa9e173de9","android/aradockit-core/src/main/kotlin/com/tahadeab/aradockit/AraDocExtractor.kt":"e6f802b190ef80a3e5728384fad125a2068a281a","android/aradockit-core/src/main/kotlin/com/tahadeab/aradockit/AraDocPrompts.kt":"342716c18b9b5e3863459094c823249d7523d361","android/aradockit-core/src/main/kotlin/com/tahadeab/aradockit/AraDocSchema.kt":"e56f00db3e7f54323d1aecacf7bbe784de006a12","android/aradockit-core/src/main/kotlin/com/tahadeab/aradockit/CalibrationEngine.kt":"7ce104116b3886375d4c2fc051c55bbead7a96e1","android/aradockit-core/src/main/kotlin/com/tahadeab/aradockit/InferenceBackend.kt":"082dd723add8f967037670c163a4c272dac37bc6","android/aradockit-core/src/main/kotlin/com/tahadeab/aradockit/ModelRegistryClient.kt":"2b9ba09e3d64a96102141d5e7452f5a8a2bf4f1c","android/aradockit-core/src/test/kotlin/com/tahadeab/aradockit/AraDocKitTest.kt":"8eb7f6066b0caa2ad717b56d1db01deadc168a75","android/build.gradle.kts":"acdf244f14d0132c73f37303a1f927c31ae2be72","android/gradle.properties":"97f494ecc3128dddf56c35511d9e3cecbfea8931","android/sample-app/build.gradle.kts":"1feb4b2822c431f3aa7eecbc7d962b8ff91d64ed","android/settings.gradle.kts":"d43808841d9f85cae3b84fc5e4a1543cd512f508","pyproject.toml":"570ab3c7d43fc65934748e73719f012b910bbeba","src/aradockit/__init__.py":"f1f92f6c74afd0f2cce6619752fb6929d585fcf7","src/aradockit/backends/__init__.py":"4ab37750a456602097fee7ef9267d234e917e71f","src/aradockit/backends/base.py":"94fb4df2582a0374f3589ac4cb42783ea4d92edf","src/aradockit/backends/llama_server.py":"3d9209616ccb5a8f4883e559514984cd881fa0ad","src/aradockit/backends/mock.py":"8be2c2d8b0e130a9dc956db2087d3ea4c0bcb1a0","src/aradockit/backends/ollama.py":"b045cc7dd1f8d9bc5d0b11200143b4df4e1a39dd","src/aradockit/calibration.py":"0d53bbac82c6c6d7e0dfa65920cf496dec9ed67c","src/aradockit/cli.py":"f032cba42d5179b795b139c9fcb22743bb8c3ac4","src/aradockit/client.py":"54781004c38d85244ac95771d42244804e408225","src/aradockit/models.py":"0b41cf8f37f96351797618785416808bef611414","src/aradockit/preprocess.py":"e1a32b21d436c61c321d6db05ad9bba412eb79c1","src/aradockit/prompts.py":"62824bf55dfcb14c37784585d2e5d1361ec60960","src/aradockit/schema.py":"534919174f3caa252b0d18bfa8e1ef872a0cb0a8","tests/test_calibration.py":"c1a1f36639956e3f4fa24d00066bdaebc9256e16","tests/test_calibration_metadata.py":"233771efab911b1d82a1785fbae88563243735ff","tests/test_client_backends_cli.py":"2fef02fb23949a424e80106a1c379644722c77b5","tests/test_preprocess.py":"c8643518e512f377d50c5060a2d4d8a2519f78e5","tests/test_schema_and_prompts.py":"2eedd3b7d7e0e235d93ad4dea604d51c788a5047",".github/workflows/locale-total-qualification.yml":"0d2dd1e24564d089116aa6aabb82d63eb4477894"}
+          workflow=".github/workflows/locale-total-jvm-qualification.yml"
+          need(len(after)==37 and git("rev-parse","HEAD")==os.environ["GITHUB_SHA"])
+          for name,sha in after.items():
+              need(stat.S_ISREG(Path(name).lstat().st_mode))
+              need(git("rev-parse","HEAD:"+name)==sha and git("hash-object","--no-filters",name)==sha)
+          need(stat.S_ISREG(Path(workflow).lstat().st_mode) and git("hash-object","--no-filters",workflow)==git("rev-parse","HEAD:"+workflow))
+          for name in ("android/sample-app/build/outputs/apk","android/sample-app/src/main/jniLibs"):
+              path=Path(name)
+              need(not path.exists() and not path.is_symlink())
+          print("ARA_LOCALE_PRE_JVM_PINNED_SOURCE_PASS pins=37")
+          PY
+            git diff --exit-code
+            git diff --cached --exit-code
+            test -z "$(git status --porcelain --untracked-files=no)"
+          )
+          # Normal hosted Maven/Gradle dependency resolution is permitted.
+          # These are synthetic core JVM tests, not a network-isolated JVM.
+          timeout --signal=TERM --kill-after=30s 660s gradle :aradockit-core:test --no-daemon --no-build-cache --rerun-tasks
+          python -B -I - <<'PY'
+          import stat,xml.etree.ElementTree as ET
+          from pathlib import Path
+          def need(ok):
+              if not ok: raise ValueError("Ara locale exact JVM receipt HOLD")
+          klass="com.tahadeab.aradockit.AraDocKitTest"
+          names=["cleanArabicReceiptHighConfidence","degradedAllNullAbstains","otherCurrencyIsAccepted","numericMismatchPenalizesConfidence","completeLocaleTotalPreservesFullValue","ambiguousOrMalformedTotalIsNotPartiallyParsed","totalCalibrationNoLongerRewardsTruncatedPrefix","malformedTotalPenalizedButMissingOptionalTotalIsNot","malformedJsonAbstainsWithZeroConfidence","modelRegistryClientParsesArtifacts"]
+          # JUnit Jupiter 5.10.3 Standard generates method() for zero arguments.
+          # Gradle 8.10.2 JUnitXmlResultWriter uses the descriptor displayName.
+          expected={name+"()" for name in names}
+          need(len(names)==len(expected)==10)
+          directory=Path("aradockit-core/build/test-results/test")
+          for parent in (Path("aradockit-core"),Path("aradockit-core/build"),Path("aradockit-core/build/test-results"),directory):
+              need(stat.S_ISDIR(parent.lstat().st_mode))
+          reports=sorted(directory.glob("TEST-*.xml"))
+          need([p.name for p in reports]==["TEST-"+klass+".xml"])
+          path=reports[0]
+          st=path.lstat()
+          need(stat.S_ISREG(st.st_mode) and 0<st.st_size<=262144)
+          root=ET.fromstring(path.read_bytes())
+          need(root.tag=="testsuite" and root.attrib.get("name")==klass and root.attrib.get("tests")=="10" and
+               root.attrib.get("failures")=="0" and root.attrib.get("errors")=="0" and root.attrib.get("skipped")=="0")
+          cases=root.findall("testcase")
+          actual={case.attrib.get("name") for case in cases}
+          exact_class=all(case.attrib.get("classname")==klass for case in cases)
+          no_children=all(not list(case) for case in cases)
+          if not (len(cases)==len(actual)==len(expected)==10 and actual==expected and exact_class and no_children):
+              # Only fixed source-known synthetic names and numeric categories.
+              # Never emit unknown names, report XML, properties or paths.
+              print("ARA_LOCALE_JVM_IDENTITY_HOLD cases=%d distinct=%d expected=%d missing=%d extra=%d bare=%d wrong_class=%d with_children=%d" %
+                    (len(cases),len(actual),len(expected),len(expected-actual),len(actual-expected),
+                     len(actual & set(names)),sum(case.attrib.get("classname")!=klass for case in cases),
+                     sum(bool(list(case)) for case in cases)))
+              for name in sorted(expected-actual): print("ARA_LOCALE_JVM_KNOWN_MISSING "+klass+"#"+name)
+              for name in sorted(actual & set(names)): print("ARA_LOCALE_JVM_KNOWN_BARE "+klass+"#"+name)
+              raise ValueError("Exact 10 JVM case identities HOLD")
+          for name in sorted(expected): print("ARA_LOCALE_JVM_CASE_PASS "+klass+"#"+name)
+          print("ARA_LOCALE_ACTUAL_JVM_PASS classes=1 previous=6 new=4 total=10")
+          PY
+          test ! -e sample-app/build/outputs/apk
+          test ! -e sample-app/src/main/jniLibs
+      - name: Independently verify tracked source and no APK or native runtime
+        if: always() && steps.source.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -B -I - <<'PY'
+          import stat,subprocess
+          from pathlib import Path
+          def need(ok):
+              if not ok: raise ValueError("Ara locale immutable source HOLD")
+          def git(*args):
+              return subprocess.check_output(["git",*args],text=True).strip()
+          after={".gitattributes":"b8570770b6f368ea8dc26ece6e3a66a2e3371ff6",".github/workflows/android-apk.yml":"68ff5827eef587ad5089a667880299e70d29486d",".github/workflows/ci.yml":"ea3dab3acda82fce14c56def35515aacc0e41cef",".github/workflows/publish-pypi.yml":"20245efdc49a72c4e29657c0c3cd2b5dc547db96",".gitignore":"e95267dd5ac1c10bac28af028b0ef9cda2d21f31","android/aradockit-core/build.gradle.kts":"69eb416aebe623cc691f9fc102e1d3aa9e173de9","android/aradockit-core/src/main/kotlin/com/tahadeab/aradockit/AraDocExtractor.kt":"e6f802b190ef80a3e5728384fad125a2068a281a","android/aradockit-core/src/main/kotlin/com/tahadeab/aradockit/AraDocPrompts.kt":"342716c18b9b5e3863459094c823249d7523d361","android/aradockit-core/src/main/kotlin/com/tahadeab/aradockit/AraDocSchema.kt":"e56f00db3e7f54323d1aecacf7bbe784de006a12","android/aradockit-core/src/main/kotlin/com/tahadeab/aradockit/CalibrationEngine.kt":"7ce104116b3886375d4c2fc051c55bbead7a96e1","android/aradockit-core/src/main/kotlin/com/tahadeab/aradockit/InferenceBackend.kt":"082dd723add8f967037670c163a4c272dac37bc6","android/aradockit-core/src/main/kotlin/com/tahadeab/aradockit/ModelRegistryClient.kt":"2b9ba09e3d64a96102141d5e7452f5a8a2bf4f1c","android/aradockit-core/src/test/kotlin/com/tahadeab/aradockit/AraDocKitTest.kt":"8eb7f6066b0caa2ad717b56d1db01deadc168a75","android/build.gradle.kts":"acdf244f14d0132c73f37303a1f927c31ae2be72","android/gradle.properties":"97f494ecc3128dddf56c35511d9e3cecbfea8931","android/sample-app/build.gradle.kts":"1feb4b2822c431f3aa7eecbc7d962b8ff91d64ed","android/settings.gradle.kts":"d43808841d9f85cae3b84fc5e4a1543cd512f508","pyproject.toml":"570ab3c7d43fc65934748e73719f012b910bbeba","src/aradockit/__init__.py":"f1f92f6c74afd0f2cce6619752fb6929d585fcf7","src/aradockit/backends/__init__.py":"4ab37750a456602097fee7ef9267d234e917e71f","src/aradockit/backends/base.py":"94fb4df2582a0374f3589ac4cb42783ea4d92edf","src/aradockit/backends/llama_server.py":"3d9209616ccb5a8f4883e559514984cd881fa0ad","src/aradockit/backends/mock.py":"8be2c2d8b0e130a9dc956db2087d3ea4c0bcb1a0","src/aradockit/backends/ollama.py":"b045cc7dd1f8d9bc5d0b11200143b4df4e1a39dd","src/aradockit/calibration.py":"0d53bbac82c6c6d7e0dfa65920cf496dec9ed67c","src/aradockit/cli.py":"f032cba42d5179b795b139c9fcb22743bb8c3ac4","src/aradockit/client.py":"54781004c38d85244ac95771d42244804e408225","src/aradockit/models.py":"0b41cf8f37f96351797618785416808bef611414","src/aradockit/preprocess.py":"e1a32b21d436c61c321d6db05ad9bba412eb79c1","src/aradockit/prompts.py":"62824bf55dfcb14c37784585d2e5d1361ec60960","src/aradockit/schema.py":"534919174f3caa252b0d18bfa8e1ef872a0cb0a8","tests/test_calibration.py":"c1a1f36639956e3f4fa24d00066bdaebc9256e16","tests/test_calibration_metadata.py":"233771efab911b1d82a1785fbae88563243735ff","tests/test_client_backends_cli.py":"2fef02fb23949a424e80106a1c379644722c77b5","tests/test_preprocess.py":"c8643518e512f377d50c5060a2d4d8a2519f78e5","tests/test_schema_and_prompts.py":"2eedd3b7d7e0e235d93ad4dea604d51c788a5047",".github/workflows/locale-total-qualification.yml":"0d2dd1e24564d089116aa6aabb82d63eb4477894"}
+          workflow=".github/workflows/locale-total-jvm-qualification.yml"
+          need(len(after)==37)
+          for name,sha in after.items():
+              need(stat.S_ISREG(Path(name).lstat().st_mode))
+              need(git("rev-parse","HEAD:"+name)==sha and git("hash-object","--no-filters",name)==sha)
+          need(stat.S_ISREG(Path(workflow).lstat().st_mode) and git("hash-object","--no-filters",workflow)==git("rev-parse","HEAD:"+workflow))
+          for name in ("android/sample-app/build/outputs/apk","android/sample-app/src/main/jniLibs"):
+              path=Path(name)
+              need(not path.exists() and not path.is_symlink())
+          print("ARA_LOCALE_FINAL_PINNED_SOURCE_PASS pins=37")
+          PY
+          git diff --exit-code
+          git diff --cached --exit-code
+          test -z "$(git status --porcelain --untracked-files=no)"
+          echo ARA_LOCALE_NO_APK_MODEL_DEVICE_OR_PUBLICATION
