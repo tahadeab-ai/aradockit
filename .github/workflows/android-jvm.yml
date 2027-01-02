@@ -1,7 +1,7 @@
 name: Android sample-app JVM CI
 
-# General CI already runs :aradockit-core:test. This lane adds the previously
-# missing sample-app JVM tests without performing a release or duplicating core tests.
+# General CI already runs :aradockit-core:test. This lane adds the sample-app
+# JVM tests with a fresh authenticated JDK; no APK, signing or release.
 on:
   push:
     branches: [main]
@@ -9,12 +9,16 @@ on:
       - 'android/**'
       - '.github/workflows/android-jvm.yml'
       - '.github/workflows/android-apk.yml'
+      - '.github/qualification/aradockit_fresh_jdk.py'
+      - '.github/qualification/adoptium-release-key.asc'
   pull_request:
     branches: [main]
     paths:
       - 'android/**'
       - '.github/workflows/android-jvm.yml'
       - '.github/workflows/android-apk.yml'
+      - '.github/qualification/aradockit_fresh_jdk.py'
+      - '.github/qualification/adoptium-release-key.asc'
 
 permissions:
   contents: read
@@ -27,7 +31,7 @@ jobs:
   android-jvm:
     if: github.repository == 'tahadeab-ai/aradockit' && (github.event_name == 'push' || github.event_name == 'pull_request')
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 32
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -44,6 +48,34 @@ jobs:
           umask 077
           tested="$(git rev-parse HEAD)"
           test "$tested" = "$GITHUB_SHA"
+          # Ordinary CI tests the merge result for a pull request, not its
+          # unmerged head. Never use pull_request_target or privileged inputs.
+          /usr/bin/python3 -B -I - <<'PY'
+          import os, re
+          event = os.environ["GITHUB_EVENT_NAME"]
+          ref = os.environ["GITHUB_REF"]
+          assert os.environ["GITHUB_REPOSITORY"] == "tahadeab-ai/aradockit"
+          assert (event == "push" and ref == "refs/heads/main") or (
+              event == "pull_request" and re.fullmatch(r"refs/pull/[1-9][0-9]*/merge", ref)
+          )
+          assert os.environ["GITHUB_WORKFLOW_SHA"] == os.environ["GITHUB_SHA"]
+          assert os.environ["GITHUB_WORKFLOW_REF"] == (
+              "tahadeab-ai/aradockit/.github/workflows/android-jvm.yml@" + ref
+          )
+          PY
+          test "$(git rev-parse HEAD:.github/qualification/aradockit_fresh_jdk.py)" = 7a5897852ea58568807ba4bceb21f57f408ea48a
+          test "$(git rev-parse HEAD:.github/qualification/adoptium-release-key.asc)" = 9368f6796128ec373bac1bb10df07daa3dfa51fb
+          test -f '.github/qualification/aradockit_fresh_jdk.py'
+          test ! -L '.github/qualification/aradockit_fresh_jdk.py'
+          test -f '.github/qualification/adoptium-release-key.asc'
+          test ! -L '.github/qualification/adoptium-release-key.asc'
+          test "$(git hash-object --no-filters '.github/qualification/aradockit_fresh_jdk.py')" = 7a5897852ea58568807ba4bceb21f57f408ea48a
+          test "$(git hash-object --no-filters '.github/qualification/adoptium-release-key.asc')" = 9368f6796128ec373bac1bb10df07daa3dfa51fb
+          test -f '.github/workflows/android-jvm.yml'
+          test ! -L '.github/workflows/android-jvm.yml'
+          workflow_blob="$(git rev-parse HEAD:.github/workflows/android-jvm.yml)"
+          workflow_raw="$(git hash-object --no-filters '.github/workflows/android-jvm.yml')"
+          test "$workflow_raw" = "$workflow_blob"
           status="$(git status --porcelain --untracked-files=all --ignored=matching)"
           test -z "$status"
           hold="$(git rev-parse HEAD:.github/workflows/android-apk.yml)"
@@ -57,7 +89,7 @@ jobs:
           test ! -L android/aradockit-core/build
           test ! -e android/sample-app/src/main/jniLibs
           test ! -L android/sample-app/src/main/jniLibs
-          python3 -B -I - <<'PY'
+          /usr/bin/python3 -B -I - <<'PY'
           import os,subprocess
           from pathlib import Path
           rows=subprocess.check_output(["git","ls-files","-z"]).split(b"\0")
@@ -72,15 +104,21 @@ jobs:
           mkdir -m 700 "$root/gradle-home" "$root/project-cache" "$root/kotlin-cache" "$root/java-tmp"
           printf 'ARADOCKIT_JVM_ROOT=%s\nGRADLE_USER_HOME=%s\n' "$root" "$root/gradle-home" >> "$GITHUB_ENV"
           printf 'ARADOCKIT_SAMPLE_JVM_TESTED_COMMIT=%s\n' "$tested"
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
-        with:
-          distribution: temurin
-          java-version: '17.0.21+2'
-          architecture: x64
-          check-latest: false
-          verify-signature: true
-          cache-jdk: false
-          overwrite-settings: false
+      - name: Qualify one fresh signed official JDK before Gradle provisioning
+        id: fresh-jdk
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          /usr/bin/python3 -B -I - <<'PY'
+          import os
+          from pathlib import Path
+          sdk=Path(os.environ["ANDROID_HOME"]).resolve(strict=True)
+          assert (sdk/"platforms/android-35/android.jar").is_file()
+          tools=sdk/"build-tools/34.0.0/aapt2"
+          assert tools.is_file() and os.access(tools,os.X_OK)
+          PY
+          /usr/bin/python3 -B -I '.github/qualification/aradockit_fresh_jdk.py'
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
         with:
           gradle-version: '8.10.2'
@@ -97,8 +135,8 @@ jobs:
           java_path="$(command -v java)"
           gradle_path="$(command -v gradle)"
           export ARADOCKIT_JAVA_PATH="$java_path" ARADOCKIT_GRADLE_PATH="$gradle_path"
-          python3 -B -I - <<'PY'
-          import hashlib,os,stat,subprocess,zipfile
+          /usr/bin/python3 -B -I - <<'PY'
+          import hashlib,os,re,stat,subprocess,zipfile
           from pathlib import Path,PurePosixPath
           def need(ok):
               if not ok: raise RuntimeError("ARADOCKIT_SAMPLE_JVM_TOOLCHAIN_HOLD")
@@ -150,18 +188,17 @@ jobs:
                   actual.add(p.relative_to(installation).as_posix())
           need(actual==expected and Path(os.environ["ARADOCKIT_GRADLE_PATH"]).resolve(strict=True)==installation/"bin/gradle")
           java=Path(os.environ["ARADOCKIT_JAVA_PATH"]).resolve(strict=True)
-          need(java==(Path(os.environ["JAVA_HOME"])/"bin/java").resolve(strict=True))
-          proc=subprocess.run([str(java),"-XshowSettings:properties","-version"],capture_output=True,timeout=15,check=True)
-          rows=(proc.stdout+proc.stderr).decode("utf-8",errors="strict").splitlines()
-          need(sum(x.strip()=="java.runtime.version = 17.0.21+2" for x in rows)==1)
-          need(sum(x.strip()=="java.vendor = Eclipse Adoptium" for x in rows)==1)
+          home=Path(os.environ["ARADOCKIT_FRESH_JDK_HOME"])
+          need(Path(os.environ["JAVA_HOME"]).resolve(strict=True)==home and java==home/"bin/java")
+          need(re.fullmatch(r"[0-9a-f]{64}",os.environ["ARADOCKIT_FRESH_JDK_RECEIPT"]) is not None)
           sdk=Path(os.environ["ANDROID_HOME"]).resolve(strict=True)
           platform=sdk/"platforms/android-35/android.jar"
           tools=sdk/"build-tools/34.0.0/aapt2"
           need(platform.is_file() and tools.is_file() and os.access(tools,os.X_OK))
-          print("ARADOCKIT_SAMPLE_JVM_TOOLCHAIN nominal_sdk=35 build_tools=34.0.0 temurin=17.0.21+2 gradle=8.10.2 distribution_sha256_verified=1")
+          print("ARADOCKIT_SAMPLE_JVM_TOOLCHAIN nominal_sdk=35 build_tools=34.0.0 temurin=17.0.21.1+2 gradle=8.10.2 distribution_sha256_verified=1")
           PY
-          version="$(gradle --version)"
+          /usr/bin/python3 -B -I '.github/qualification/aradockit_fresh_jdk.py' --verify
+          version="$(timeout --signal=TERM --kill-after=10s 60s gradle --version)"
           grep -Fxq 'Gradle 8.10.2' <<< "$version"
       - name: Run sample-app JVM tests only
         id: tests
@@ -221,18 +258,105 @@ jobs:
               if (!actual.contains(':sample-app:testDebugUnitTest') || !allowed.containsAll(actual)) {
                   throw new GradleException('ARADOCKIT_SAMPLE_JVM_TASK_GRAPH_HOLD')
               }
+              def home = new File(System.getenv("ARADOCKIT_FRESH_JDK_HOME")).canonicalFile
+              def javaExecutable = new File(home, "bin/java").canonicalFile
+              def javac = new File(home, "bin/javac").canonicalFile
+              def requireExact = { Boolean ok ->
+                  if (!ok) throw new GradleException('ARADOCKIT_SAMPLE_JVM_JDK_IDENTITY_HOLD')
+              }
+              requireExact(new File(System.getProperty("java.home")).canonicalFile == home)
+              def properties = gradle.startParameter.projectProperties
+              requireExact(properties["org.gradle.java.installations.auto-detect"] == "false")
+              requireExact(properties["org.gradle.java.installations.auto-download"] == "false")
+              requireExact(properties["org.gradle.java.installations.paths"] == home.path)
+              requireExact(properties["kotlin.compiler.execution.strategy"] == "in-process")
+              def kotlinPaths = [
+                  ':aradockit-core:compileKotlin', ':sample-app:compileDebugKotlin',
+                  ':sample-app:compileDebugUnitTestKotlin'
+              ] as Set
+              def javaPaths = [
+                  ':aradockit-core:compileJava', ':sample-app:compileDebugJavaWithJavac',
+                  ':sample-app:compileDebugUnitTestJavaWithJavac'
+              ] as Set
+              def seenKotlin = [] as Set
+              def seenJava = [] as Set
+              def seenTest = [] as Set
+              for (def task in graph.allTasks) {
+                  if (task.path in javaPaths || task instanceof org.gradle.api.tasks.compile.JavaCompile) {
+                      requireExact(task.path in javaPaths && task instanceof org.gradle.api.tasks.compile.JavaCompile)
+                      def compiler = task.javaCompiler.get()
+                      requireExact(compiler.metadata.installationPath.asFile.canonicalFile == home)
+                      requireExact(compiler.executablePath.asFile.canonicalFile == javac)
+                      def forkExecutable = task.options.forkOptions.executable
+                      requireExact(forkExecutable == null || new File(forkExecutable).canonicalFile == javac)
+                      seenJava.add(task.path)
+                  }
+                  if (task.path == ':sample-app:testDebugUnitTest' || task instanceof org.gradle.api.tasks.testing.Test) {
+                      requireExact(task.path == ':sample-app:testDebugUnitTest' && task instanceof org.gradle.api.tasks.testing.Test)
+                      def launcher = task.javaLauncher.get()
+                      requireExact(launcher.metadata.installationPath.asFile.canonicalFile == home)
+                      requireExact(launcher.executablePath.asFile.canonicalFile == javaExecutable)
+                      requireExact(task.executable == null || new File(task.executable).canonicalFile == javaExecutable)
+                      seenTest.add(task.path)
+                  }
+                  if (task.path in kotlinPaths) {
+                      // Official Kotlin 2.0.21 compiled Gradle85 variant metadata
+                      // was verified in the static accessor diagnostic. The public
+                      // provider is the same default toolchain provider cast; the
+                      // exact internal buildJvm getter is JVM-mangled.
+                      def compileClass = Class.forName('org.jetbrains.kotlin.gradle.tasks.KotlinCompile', false, task.class.classLoader)
+                      def usesToolchainClass = Class.forName('org.jetbrains.kotlin.gradle.tasks.UsesKotlinJavaToolchain', false, task.class.classLoader)
+                      requireExact(compileClass.isInstance(task) && usesToolchainClass.isInstance(task))
+                      def publicGetterName = 'getKotlinJavaToolchainProvider'
+                      requireExact(compileClass.declaredMethods.count { it.name == publicGetterName } == 1)
+                      def publicGetter = compileClass.getDeclaredMethod(publicGetterName, new Class[0])
+                      def requireProviderGetter = { method ->
+                          requireExact(method.parameterCount == 0 &&
+                              method.returnType == org.gradle.api.provider.Provider &&
+                              java.lang.reflect.Modifier.isPublic(method.modifiers) &&
+                              !java.lang.reflect.Modifier.isStatic(method.modifiers) &&
+                              !java.lang.reflect.Modifier.isAbstract(method.modifiers))
+                      }
+                      requireProviderGetter(publicGetter)
+                      def provider = publicGetter.invoke(task, new Object[0])
+                      requireExact(provider instanceof org.gradle.api.provider.Provider)
+                      def toolchain = provider.get()
+                      def toolchainClass = Class.forName('org.jetbrains.kotlin.gradle.tasks.DefaultKotlinJavaToolchain', false, task.class.classLoader)
+                      requireExact(toolchainClass.isInstance(toolchain))
+                      // Single-quoted literal: no Groovy dollar interpolation.
+                      def buildJvmGetterName = 'getBuildJvm$kotlin_gradle_plugin_common'
+                      requireExact(toolchainClass.declaredMethods.count { it.name == buildJvmGetterName } == 1)
+                      def buildJvmGetter = toolchainClass.getDeclaredMethod(buildJvmGetterName, new Class[0])
+                      requireProviderGetter(buildJvmGetter)
+                      def jvmProvider = buildJvmGetter.invoke(toolchain, new Object[0])
+                      requireExact(jvmProvider instanceof org.gradle.api.provider.Provider)
+                      def selected = jvmProvider.get()
+                      requireExact(selected.class.name == 'org.gradle.internal.jvm.Jvm')
+                      requireExact(selected.javaHome.canonicalFile == home && selected.javaExecutable.canonicalFile == javaExecutable)
+                      seenKotlin.add(task.path)
+                  }
+              }
+              requireExact(seenKotlin == kotlinPaths && seenJava == javaPaths &&
+                  seenTest == ([':sample-app:testDebugUnitTest'] as Set))
+              println('ARADOCKIT_SAMPLE_JVM_EXACT_KOTLIN_PUBLIC_INTERNAL_ACCESSORS_PASS kotlin=3')
+              println('ARADOCKIT_SAMPLE_JVM_EXACT_COMPILER_TEST_LAUNCHERS_PASS kotlin=3 java=3 test=1')
               println('ARADOCKIT_SAMPLE_JVM_TASK_GRAPH_PASS tasks=' + actual.size())
           }
           GRADLE
           export TMPDIR="$root/java-tmp"
+          test "$JAVA_HOME" = "$ARADOCKIT_FRESH_JDK_HOME"
+          unset JAVA_TOOL_OPTIONS JDK_JAVA_OPTIONS _JAVA_OPTIONS LD_PRELOAD LD_LIBRARY_PATH GRADLE_OPTS
           # No :aradockit-core:test, assemble, APK signing, JNI build or release
           # tasks. Only ordinary Java/Kotlin and Android resource compilation;
           # Maven/Google plugin dependency resolution remains normal CI network.
           timeout --signal=TERM --kill-after=30s 780s gradle :sample-app:testDebugUnitTest \
             --init-script "$root/jvm-only.init.gradle" --no-daemon --no-build-cache --no-scan --rerun-tasks --console=plain \
             --project-cache-dir "$root/project-cache" -Pkotlin.project.persistent.dir="$root/kotlin-cache" \
-            -Pkotlin.compiler.execution.strategy=in-process -Pandroid.builder.sdkDownload=false
-          python3 -B -I - <<'PY'
+            -Pkotlin.compiler.execution.strategy=in-process -Pandroid.builder.sdkDownload=false \
+            -Dorg.gradle.java.home="$ARADOCKIT_FRESH_JDK_HOME" \
+            -Porg.gradle.java.installations.auto-detect=false -Porg.gradle.java.installations.auto-download=false \
+            -Porg.gradle.java.installations.paths="$ARADOCKIT_FRESH_JDK_HOME"
+          /usr/bin/python3 -B -I - <<'PY'
           import stat,xml.etree.ElementTree as ET
           from pathlib import Path
           def need(ok):
@@ -274,6 +398,14 @@ jobs:
               print("ARADOCKIT_SAMPLE_JVM_BASELINE_PASS "+klass+"#"+name)
           print("ARADOCKIT_SAMPLE_JVM_PASS module=sample tests="+str(len(seen_cases))+" suites="+str(len(seen_suites)))
           PY
+      - name: Reprove exact fresh JDK after attempted sample tests
+        if: always() && steps.fresh-jdk.outcome == 'success'
+        id: final-jdk
+        shell: bash
+        run: |
+          set -euo pipefail
+          /usr/bin/python3 -B -I '.github/qualification/aradockit_fresh_jdk.py' --verify
+
       - name: Verify unchanged source and no release artifacts
         if: always() && steps.source.outcome == 'success'
         shell: bash
@@ -283,9 +415,22 @@ jobs:
           test "$tested" = "$GITHUB_SHA"
           git diff --quiet --exit-code
           git diff --cached --quiet --exit-code
+          test "$(git rev-parse HEAD:.github/workflows/android-apk.yml)" = 3166b49b3c9782f0fc5ec348a2732e1b29269227
+          test "$(git hash-object --no-filters '.github/workflows/android-apk.yml')" = 3166b49b3c9782f0fc5ec348a2732e1b29269227
+          test -f '.github/qualification/aradockit_fresh_jdk.py'
+          test ! -L '.github/qualification/aradockit_fresh_jdk.py'
+          test -f '.github/qualification/adoptium-release-key.asc'
+          test ! -L '.github/qualification/adoptium-release-key.asc'
+          test "$(git hash-object --no-filters '.github/qualification/aradockit_fresh_jdk.py')" = 7a5897852ea58568807ba4bceb21f57f408ea48a
+          test "$(git hash-object --no-filters '.github/qualification/adoptium-release-key.asc')" = 9368f6796128ec373bac1bb10df07daa3dfa51fb
+          test -f '.github/workflows/android-jvm.yml'
+          test ! -L '.github/workflows/android-jvm.yml'
+          workflow_blob="$(git rev-parse HEAD:.github/workflows/android-jvm.yml)"
+          workflow_raw="$(git hash-object --no-filters '.github/workflows/android-jvm.yml')"
+          test "$workflow_raw" = "$workflow_blob"
           status="$(git status --porcelain --untracked-files=all --ignored=matching)"
           export ARADOCKIT_FINAL_STATUS="$status"
-          python3 -B -I - <<'PY'
+          /usr/bin/python3 -B -I - <<'PY'
           import os,stat
           from pathlib import Path
           def need(ok):
@@ -307,4 +452,5 @@ jobs:
           print("ARADOCKIT_SAMPLE_JVM_SOURCE_AND_ARTIFACT_GUARD_PASS")
           PY
           test "${{ steps.tests.outcome }}" = success
+          test "${{ steps.final-jdk.outcome }}" = success
           echo ARADOCKIT_SAMPLE_JVM_QUALIFIED
