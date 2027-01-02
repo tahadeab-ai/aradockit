@@ -27,9 +27,9 @@ ARCHIVE_SIZE = 193630735
 ARCHIVE_SHA = "0b0ac5eab6db6abaec68c9913bcddb31321e5da411c45073d520d9c125e6f7b4"
 SIG_SIZE = 310
 SIG_SHA = "40ac93892c4b8c529de614298cd72508d9450490461ffc3e57ce1bb47743066f"
-KEY_SHA = "e444aa3242cf75570d768fa7b7e360d6eb67da37ec04cca81c88a532f0055bf9"
+PUBLIC_CERTIFICATE_SHA256 = "e444aa3242cf75570d768fa7b7e360d6eb67da37ec04cca81c88a532f0055bf9"
 PRIMARY = "3B04D753C9050D9A5D343F39843C48A565F8F04B"
-ENCRYPTION_SUBKEY = "45B0F08FF61F64C1C1F61E173F4A517504A9CD61"
+PUBLIC_ENCRYPTION_FINGERPRINT = "45B0F08FF61F64C1C1F61E173F4A517504A9CD61"
 KEY_CREATED = 1637072180
 JDK = "jdk-17.0.21.1+2"
 JDK_DIR = "jdk-17.0.21.1-2"
@@ -263,11 +263,13 @@ def redirect(value):
 
 def transfer(root, deadline, name, url, size, sha):
     curl = tool("curl")
+    signed = None
     for step, target, expected, cap, seconds in (
         ("redirect", url, 302, CONTROL_CAP, 20),
         ("asset", None, 200, size, 180 if size > CONTROL_CAP else 20),
     ):
         if step == "asset":
+            need(isinstance(signed, str))
             target = signed
         body = root / (name + "-" + step + ".body")
         header = root / (name + "-" + step + ".headers")
@@ -313,7 +315,7 @@ def key_args(root):
 
 def prepare_key(root, deadline, key_source):
     key = read_bounded(key_source, 2048)
-    need(len(key) == 1794 and hashlib.sha256(key).hexdigest() == KEY_SHA)
+    need(len(key) == 1794 and hashlib.sha256(key).hexdigest() == PUBLIC_CERTIFICATE_SHA256)
     (root / "gnupg").mkdir(mode=0o700)
     path = root / "adoptium.asc"
     with new_file(path) as target:
@@ -340,7 +342,7 @@ def prepare_key(root, deadline, key_source):
             need(fpr == PRIMARY and "s" in row[11] and "c" in row[11])
             key_time = int(row[5])
         else:
-            need(fpr == ENCRYPTION_SUBKEY and "e" in row[11]
+            need(fpr == PUBLIC_ENCRYPTION_FINGERPRINT and "e" in row[11]
                  and "s" not in row[11] and "c" not in row[11])
     marker("PINNED_PRIMARY_KEY_VALID")
     return key_time

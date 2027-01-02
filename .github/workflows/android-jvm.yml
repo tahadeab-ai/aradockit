@@ -63,13 +63,13 @@ jobs:
               "tahadeab-ai/aradockit/.github/workflows/android-jvm.yml@" + ref
           )
           PY
-          test "$(git rev-parse HEAD:.github/qualification/aradockit_fresh_jdk.py)" = 7a5897852ea58568807ba4bceb21f57f408ea48a
+          test "$(git rev-parse HEAD:.github/qualification/aradockit_fresh_jdk.py)" = 28b960e132f1d26272ffb780098aa4db734ef712
           test "$(git rev-parse HEAD:.github/qualification/adoptium-release-key.asc)" = 9368f6796128ec373bac1bb10df07daa3dfa51fb
           test -f '.github/qualification/aradockit_fresh_jdk.py'
           test ! -L '.github/qualification/aradockit_fresh_jdk.py'
           test -f '.github/qualification/adoptium-release-key.asc'
           test ! -L '.github/qualification/adoptium-release-key.asc'
-          test "$(git hash-object --no-filters '.github/qualification/aradockit_fresh_jdk.py')" = 7a5897852ea58568807ba4bceb21f57f408ea48a
+          test "$(git hash-object --no-filters '.github/qualification/aradockit_fresh_jdk.py')" = 28b960e132f1d26272ffb780098aa4db734ef712
           test "$(git hash-object --no-filters '.github/qualification/adoptium-release-key.asc')" = 9368f6796128ec373bac1bb10df07daa3dfa51fb
           test -f '.github/workflows/android-jvm.yml'
           test ! -L '.github/workflows/android-jvm.yml'
@@ -421,7 +421,7 @@ jobs:
           test ! -L '.github/qualification/aradockit_fresh_jdk.py'
           test -f '.github/qualification/adoptium-release-key.asc'
           test ! -L '.github/qualification/adoptium-release-key.asc'
-          test "$(git hash-object --no-filters '.github/qualification/aradockit_fresh_jdk.py')" = 7a5897852ea58568807ba4bceb21f57f408ea48a
+          test "$(git hash-object --no-filters '.github/qualification/aradockit_fresh_jdk.py')" = 28b960e132f1d26272ffb780098aa4db734ef712
           test "$(git hash-object --no-filters '.github/qualification/adoptium-release-key.asc')" = 9368f6796128ec373bac1bb10df07daa3dfa51fb
           test -f '.github/workflows/android-jvm.yml'
           test ! -L '.github/workflows/android-jvm.yml'
