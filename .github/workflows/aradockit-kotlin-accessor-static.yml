@@ -1,0 +1,93 @@
+name: AraDocKit Kotlin accessor static metadata qualification
+
+on:
+  push:
+    branches: ['qual/aradockit-kotlin-accessor-5a5832a2-v2']
+    paths: ['.github/workflows/aradockit-kotlin-accessor-static.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  static-metadata:
+    if: github.repository == 'tahadeab-ai/aradockit' && github.event_name == 'push' && github.ref == 'refs/heads/qual/aradockit-kotlin-accessor-5a5832a2-v2' && github.run_attempt == '1' && github.actor == 'tahadeab-ai' && github.actor_id == '298242713' && github.event.sender.login == 'tahadeab-ai' && github.event.sender.id == 298242713
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+          submodules: false
+          lfs: false
+      - name: Admit exact first owner push and static-only source
+        id: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          base='5a5832a21292de0347055cd952295a532ed4a137'
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git show -s --format=%P HEAD)" = "$base"
+          test "$(git rev-parse "$base^{tree}")" = 9338fd131c17c2b3dd2ff759a35e6784ad489d1a
+          expected="$(printf 'A\t%s\n' '.github/qualification/aradockit_kgp_metadata.py' '.github/workflows/aradockit-kotlin-accessor-static.yml' | LC_ALL=C sort)"
+          actual="$(git diff-tree --no-commit-id --name-status --no-renames -r "$base" HEAD | LC_ALL=C sort)"
+          test "$actual" = "$expected"
+          test "$(git rev-parse HEAD:.github/workflows/android-apk.yml)" = 3166b49b3c9782f0fc5ec348a2732e1b29269227
+          test "$(git rev-parse HEAD:.github/workflows/android-jvm.yml)" = 61883761190f9ab397b313dae5fdf908d0f979c5
+          test "$(git rev-parse HEAD:.github/workflows/aradockit-fresh-temurin-qualification.yml)" = fec1563a868622404b60f34a4bf50f6f31434bd9
+          test "$(git rev-parse HEAD:.github/qualification/aradockit_fresh_jdk.py)" = 09175103af5e34a054b97c943c60f858c08232d9
+          test "$(git hash-object --no-filters .github/qualification/aradockit_fresh_jdk.py)" = 09175103af5e34a054b97c943c60f858c08232d9
+          test "$(git rev-parse HEAD:.github/qualification/aradockit_kgp_metadata.py)" = 94e929859e2aa45d076e854148db0bae701db89d
+          test "$(git hash-object --no-filters '.github/qualification/aradockit_kgp_metadata.py')" = 94e929859e2aa45d076e854148db0bae701db89d
+          test -f '.github/workflows/aradockit-kotlin-accessor-static.yml'
+          test ! -L '.github/workflows/aradockit-kotlin-accessor-static.yml'
+          workflow_blob="$(git rev-parse HEAD:.github/workflows/aradockit-kotlin-accessor-static.yml)"
+          workflow_raw="$(git hash-object --no-filters '.github/workflows/aradockit-kotlin-accessor-static.yml')"
+          test "$workflow_raw" = "$workflow_blob"
+          status="$(git status --porcelain --untracked-files=all --ignored=matching)"
+          test -z "$status"
+          /usr/bin/python3 -B -I - <<'PY'
+          import json, os
+          with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as f:
+              event=json.load(f)
+          assert os.environ["GITHUB_RUN_ATTEMPT"]=="1" and os.environ["GITHUB_ACTOR_ID"]=="298242713"
+          assert event["created"] is True and event["deleted"] is False and event["forced"] is False
+          assert event["before"]=="0"*40 and event["after"]==os.environ["GITHUB_SHA"]
+          assert event["ref"]=="refs/heads/qual/aradockit-kotlin-accessor-5a5832a2-v2" and event["sender"]["login"]=="tahadeab-ai" and event["sender"]["id"]==298242713
+          assert os.environ["GITHUB_WORKFLOW_SHA"]==os.environ["GITHUB_SHA"]
+          assert os.environ["GITHUB_WORKFLOW_REF"]=="tahadeab-ai/aradockit/.github/workflows/aradockit-kotlin-accessor-static.yml@refs/heads/qual/aradockit-kotlin-accessor-5a5832a2-v2"
+          PY
+          root="$(mktemp -d "$RUNNER_TEMP/aradockit-kgp-metadata.XXXXXXXX")"
+          test -d "$root"
+          test ! -L "$root"
+          test "$(stat -c '%a' "$root")" = 700
+          printf 'ARADOCKIT_KGP_METADATA_ROOT=%s\n' "$root" >> "$GITHUB_ENV"
+          echo ARADOCKIT_KGP_METADATA_SOURCE_PASS
+      - name: Read only official Kotlin plugin metadata and two class-file tables
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          /usr/bin/python3 -B -I '.github/qualification/aradockit_kgp_metadata.py'
+      - name: Verify unchanged checkout and no application build
+        if: always() && steps.source.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git diff --quiet --exit-code
+          git diff --cached --quiet --exit-code
+          test -f '.github/workflows/aradockit-kotlin-accessor-static.yml'
+          test ! -L '.github/workflows/aradockit-kotlin-accessor-static.yml'
+          workflow_blob="$(git rev-parse HEAD:.github/workflows/aradockit-kotlin-accessor-static.yml)"
+          workflow_raw="$(git hash-object --no-filters '.github/workflows/aradockit-kotlin-accessor-static.yml')"
+          test "$workflow_raw" = "$workflow_blob"
+          status="$(git status --porcelain --untracked-files=all --ignored=matching)"
+          test -z "$status"
+          test ! -e android/sample-app/build
+          test ! -L android/sample-app/build
+          test ! -e android/aradockit-core/build
+          test ! -L android/aradockit-core/build
+          echo ARADOCKIT_KGP_METADATA_FINAL_SOURCE_NO_APP_BUILD_PASS
